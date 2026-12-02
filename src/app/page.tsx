@@ -1,32 +1,43 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { DollarSign, TrendingUp, Activity, FileText, ArrowUpRight, ArrowDownRight, Sparkles, Search } from "lucide-react";
+import {
+  FileText,
+  ArrowUpRight,
+  ArrowDownRight,
+  Search,
+  Bell,
+  Sparkles,
+  Wallet,
+  TrendingUp,
+  Activity,
+} from "lucide-react";
 import Link from "next/link";
-import { AdvancedRealTimeChart } from "react-ts-tradingview-widgets";
+import dynamic from "next/dynamic";
+import PortfolioAreaChart from "@/components/spatial/PortfolioAreaChart";
+import SpatialRightPanel from "@/components/spatial/SpatialRightPanel";
 
-// Animated counter hook
-function useCounter(target: number, duration: number = 2000) {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    let start = 0;
-    const step = target / (duration / 16);
-    const timer = setInterval(() => {
-      start += step;
-      if (start >= target) { setCount(target); clearInterval(timer); }
-      else { setCount(Math.floor(start * 100) / 100); }
-    }, 16);
-    return () => clearInterval(timer);
-  }, [target, duration]);
-  return count;
-}
+const AdvancedRealTimeChart = dynamic(
+  () => import("react-ts-tradingview-widgets").then((mod) => mod.AdvancedRealTimeChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full w-full flex items-center justify-center bg-black/25 rounded-2xl text-xs text-white/60">
+        Loading Market Chart...
+      </div>
+    ),
+  }
+);
 
-// Extended mock database for search auto-complete
-const STOCK_DATABASE = [
+// ─── Types ───────────────────────────────────────────────────────────────────
+type Stock = { symbol: string; exchange: string; name: string };
+type WatchItem = Stock & { price: number; change: number; isUp: boolean };
+type Report = { id: number; symbol: string; date: string; title: string; risk: "Low" | "Medium" | "High" };
+type ActivityItem = { id: number; title: string; detail: string; time: string; category: "alerts" | "swarm"; tone: "emerald" | "orange" };
+
+// ─── Static Data (Preserved) ─────────────────────────────────────────────────
+const STOCK_DB: Stock[] = [
   { symbol: "AAPL", exchange: "NASDAQ", name: "Apple Inc." },
   { symbol: "MSFT", exchange: "NASDAQ", name: "Microsoft Corporation" },
   { symbol: "TSLA", exchange: "NASDAQ", name: "Tesla Inc." },
@@ -35,322 +46,470 @@ const STOCK_DATABASE = [
   { symbol: "GOOGL", exchange: "NASDAQ", name: "Alphabet Inc. (Google)" },
   { symbol: "META", exchange: "NASDAQ", name: "Meta Platforms Inc." },
   { symbol: "NFLX", exchange: "NASDAQ", name: "Netflix Inc." },
-  { symbol: "AMD", exchange: "NASDAQ", name: "Advanced Micro Devices" },
+  { symbol: "AMD",  exchange: "NASDAQ", name: "Advanced Micro Devices" },
   { symbol: "INTC", exchange: "NASDAQ", name: "Intel Corporation" },
-  { symbol: "CRM", exchange: "NYSE", name: "Salesforce Inc." },
-  { symbol: "UBER", exchange: "NYSE", name: "Uber Technologies" },
-  { symbol: "PLTR", exchange: "NYSE", name: "Palantir Technologies" },
+  { symbol: "CRM",  exchange: "NYSE",   name: "Salesforce Inc." },
+  { symbol: "UBER", exchange: "NYSE",   name: "Uber Technologies" },
+  { symbol: "PLTR", exchange: "NYSE",   name: "Palantir Technologies" },
   { symbol: "COIN", exchange: "NASDAQ", name: "Coinbase Global" },
-  { symbol: "SNOW", exchange: "NYSE", name: "Snowflake Inc." },
+  { symbol: "SNOW", exchange: "NYSE",   name: "Snowflake Inc." },
 ];
 
-const WATCHLIST = [
-  { symbol: "AAPL", exchange: "NASDAQ", name: "Apple Inc.", price: 150.25, change: +1.2, isUp: true },
-  { symbol: "MSFT", exchange: "NASDAQ", name: "Microsoft", price: 410.12, change: +0.8, isUp: true },
-  { symbol: "TSLA", exchange: "NASDAQ", name: "Tesla Inc.", price: 180.50, change: -2.4, isUp: false },
-  { symbol: "NVDA", exchange: "NASDAQ", name: "NVIDIA", price: 950.00, change: +3.5, isUp: true },
-  { symbol: "AMZN", exchange: "NASDAQ", name: "Amazon", price: 185.30, change: +1.1, isUp: true },
+const WATCHLIST: WatchItem[] = [
+  { symbol: "AAPL", exchange: "NASDAQ", name: "Apple Inc.",  price: 150.25, change: +1.2, isUp: true  },
+  { symbol: "MSFT", exchange: "NASDAQ", name: "Microsoft",   price: 410.12, change: +0.8, isUp: true  },
+  { symbol: "TSLA", exchange: "NASDAQ", name: "Tesla Inc.",  price: 180.50, change: -2.4, isUp: false },
+  { symbol: "NVDA", exchange: "NASDAQ", name: "NVIDIA",      price: 950.00, change: +3.5, isUp: true  },
+  { symbol: "AMZN", exchange: "NASDAQ", name: "Amazon",      price: 185.30, change: +1.1, isUp: true  },
 ];
 
-const RECENT_REPORTS = [
-  { id: 1, symbol: "MSFT", date: "2026-09-12", title: "Q3 AI Infrastructure Dominance", risk: "Low" },
-  { id: 2, symbol: "TSLA", date: "2026-09-11", title: "Margin Contraction & Headwinds", risk: "High" },
+const RECENT_REPORTS: Report[] = [
+  { id: 1, symbol: "MSFT", date: "2026-09-12", title: "Q3 AI Infrastructure Dominance",   risk: "Low"    },
+  { id: 2, symbol: "TSLA", date: "2026-09-11", title: "Margin Contraction & Headwinds",   risk: "High"   },
   { id: 3, symbol: "AAPL", date: "2026-09-10", title: "Vision Pro International Rollout", risk: "Medium" },
 ];
 
-const containerVariants = {
-  hidden: {},
-  visible: { transition: { staggerChildren: 0.08 } },
+const ACTIVITY_FEED: ActivityItem[] = [
+  { id: 1, title: "NVDA Breakout Signal",  detail: "Momentum crossed +3.5% intraday volume avg", time: "3m ago",  category: "alerts", tone: "emerald" },
+  { id: 2, title: "Swarm Briefing Ready",  detail: "8-agent synthesis completed for MSFT",       time: "18m ago", category: "swarm",  tone: "emerald" },
+  { id: 3, title: "TSLA Volatility Watch", detail: "Drawdown approaching 8% trailing stop",      time: "42m ago", category: "alerts", tone: "orange"  },
+  { id: 4, title: "RAG Filing Indexed",    detail: "Q3 earnings call vectors updated",           time: "1h ago",  category: "swarm",  tone: "orange"  },
+];
+
+const RISK_CLASSES: Record<Report["risk"], string> = {
+  Low:    "border-[#34d399]/40 text-[#6ee7b7] bg-[#34d399]/15",
+  Medium: "border-[#e8945a]/45 text-[#f6b88e] bg-[#e8945a]/15",
+  High:   "border-[#f87171]/45 text-[#fca5a5] bg-[#f87171]/15",
 };
 
-const itemVariants = {
-  hidden: { opacity: 0, y: 24 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] } },
-};
+// ─── Hooks ───────────────────────────────────────────────────────────────────
+function useCounter(target: number, duration = 1600) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const step = target / (duration / 16);
+    let cur = 0;
+    const id = setInterval(() => {
+      cur += step;
+      if (cur >= target) {
+        setCount(target);
+        clearInterval(id);
+      } else {
+        setCount(Math.floor(cur * 100) / 100);
+      }
+    }, 16);
+    return () => clearInterval(id);
+  }, [target, duration]);
+  return count;
+}
 
+// ─── Dashboard ───────────────────────────────────────────────────────────────
 export default function Dashboard() {
+  const [mounted, setMounted] = useState(false);
   const portfolioValue = useCounter(105200.50);
-  const cashAvailable = useCounter(15000.00);
-  const totalPnL = useCounter(5200.50);
-  
-  // State to control which stock is showing on the chart (includes exchange e.g. "NASDAQ:MSFT")
-  const [activeSymbol, setActiveSymbol] = useState("NASDAQ:MSFT");
-  const [searchInput, setSearchInput] = useState("");
+  const cashAvailable  = useCounter(15000.00);
+  const totalPnL       = useCounter(5200.50);
+
+  const [activeSymbol,    setActiveSymbol]    = useState("NASDAQ:MSFT");
+  const [searchInput,     setSearchInput]     = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [feedFilter,      setFeedFilter]      = useState<"all" | "alerts" | "swarm">("all");
   const searchRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdown when clicking outside
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
-        setIsSearchFocused(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    setMounted(true);
   }, []);
 
-  // Filter stocks based on input (matching symbol OR name)
-  const filteredStocks = STOCK_DATABASE.filter(stock => 
-    stock.symbol.toLowerCase().includes(searchInput.toLowerCase()) ||
-    stock.name.toLowerCase().includes(searchInput.toLowerCase())
-  ).slice(0, 5); // Limit to 5 suggestions
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setIsSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
 
-  const handleSelectStock = (symbol: string, exchange: string) => {
+  const filteredStocks = STOCK_DB.filter(
+    (s) =>
+      s.symbol.toLowerCase().includes(searchInput.toLowerCase()) ||
+      s.name.toLowerCase().includes(searchInput.toLowerCase())
+  ).slice(0, 5);
+
+  const visibleFeed = ACTIVITY_FEED.filter((item) =>
+    feedFilter === "all" ? true : item.category === feedFilter
+  );
+
+  const selectStock = useCallback((symbol: string, exchange: string) => {
     setActiveSymbol(`${exchange}:${symbol}`);
+    setSearchInput("");
+    setIsSearchFocused(false);
+  }, []);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchInput.trim()) return;
+    const match = STOCK_DB.find((s) => s.symbol.toLowerCase() === searchInput.toLowerCase());
+    setActiveSymbol(match ? `${match.exchange}:${match.symbol}` : `NASDAQ:${searchInput.trim().toUpperCase()}`);
     setSearchInput("");
     setIsSearchFocused(false);
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchInput.trim()) {
-      // If there's an exact match in our DB, use it. Otherwise assume NASDAQ as fallback
-      const match = STOCK_DATABASE.find(s => s.symbol.toLowerCase() === searchInput.toLowerCase());
-      if (match) {
-        setActiveSymbol(`${match.exchange}:${match.symbol}`);
-      } else {
-        setActiveSymbol(`NASDAQ:${searchInput.trim().toUpperCase()}`);
-      }
-      setSearchInput("");
-      setIsSearchFocused(false);
-    }
-  };
-
   return (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      className="space-y-8 max-w-7xl mx-auto pb-12"
-    >
-      {/* Header */}
-      <motion.div variants={itemVariants} className="flex items-end justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-white">
-            Dashboard
-          </h2>
-          <p className="text-[#6b7280] mt-1">Welcome back. Here is your portfolio overview.</p>
-        </div>
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full glass text-[11px] text-[#00e5ff] uppercase tracking-wider font-medium">
-          <Sparkles className="h-3 w-3" />
-          Live Data
-        </div>
-      </motion.div>
-
-      {/* Top Metrics */}
-      <div className="grid gap-5 md:grid-cols-3">
-        {[
-          { title: "Portfolio Value", value: portfolioValue, prefix: "$", icon: DollarSign, color: "#00e5ff", subtitle: "Simulated Account" },
-          { title: "Cash Available", value: cashAvailable, prefix: "$", icon: Activity, color: "#ffd700", subtitle: "Ready to deploy" },
-          { title: "Total P&L", value: totalPnL, prefix: "+$", icon: TrendingUp, color: "#00ff88", subtitle: "+5.2% All time", isProfit: true },
-        ].map((metric, i) => (
-          <motion.div key={metric.title} variants={itemVariants}>
-            <div className="group glass gradient-border rounded-xl p-5 hover:bg-[#1a1a2850] transition-all duration-500 cursor-default">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium text-[#6b7280] uppercase tracking-wider">{metric.title}</span>
-                <div
-                  className="h-8 w-8 rounded-lg flex items-center justify-center transition-all duration-300 group-hover:scale-110"
-                  style={{ backgroundColor: `${metric.color}15` }}
-                >
-                  <metric.icon className="h-4 w-4" style={{ color: metric.color }} />
-                </div>
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start pb-8">
+      {/* ─── MAIN FLOATING WORKSPACE CONTAINER ─────────────────────────── */}
+      <motion.section
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        className="xl:col-span-8 spatial-glass rounded-[30px] p-5 sm:p-6 space-y-5"
+      >
+        {/* Top Spatial Header: Welcome + Asymmetric Portfolio Strip + Search */}
+        <div className="flex flex-col gap-4 pb-4 border-b border-white/15">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/12 text-[11px] font-medium text-[#6ee7b7] mb-2">
+                <Sparkles className="h-3 w-3" />
+                FinPilot Spatial Desk · Markets Live
               </div>
-              <p className="text-2xl font-bold font-mono text-white tracking-tight" style={metric.isProfit ? { color: metric.color } : undefined}>
-                {metric.prefix}{metric.value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-              <p className="text-xs mt-1" style={{ color: metric.isProfit ? metric.color : "#6b7280" }}>
-                {metric.subtitle}
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                Welcome back, Trader
+              </h2>
+              <p className="text-xs sm:text-sm text-white/60 mt-0.5">
+                Monitor live liquidity, multi-agent signals, and market momentum in one spatial frame.
               </p>
             </div>
-          </motion.div>
-        ))}
-      </div>
 
-      {/* Middle Row: Chart & Watchlist */}
-      <div className="grid gap-5 lg:grid-cols-7">
+            {/* Global Ticker Search Pill */}
+            <div className="relative w-full md:w-72 shrink-0" ref={searchRef}>
+              <form onSubmit={handleSearchSubmit}>
+                <Search
+                  className={`h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors ${
+                    isSearchFocused ? "text-[#34d399]" : "text-white/50"
+                  }`}
+                />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => {
+                    setSearchInput(e.target.value);
+                    setIsSearchFocused(true);
+                  }}
+                  onFocus={() => setIsSearchFocused(true)}
+                  placeholder="Search ticker or company..."
+                  className="w-full rounded-2xl bg-black/30 border border-white/15 pl-10 pr-4 py-2.5 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-[#34d399] focus:bg-black/45 transition-all"
+                />
+              </form>
 
-        {/* Chart */}
-        <motion.div variants={itemVariants} className="lg:col-span-4">
-          <div className="glass gradient-border rounded-xl overflow-visible h-full flex flex-col relative z-10">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-4 border-b border-[#1e1e2e] gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Market Overview</h3>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <p className="text-[11px] text-[#6b7280] font-mono">{activeSymbol}</p>
-                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#00ff8810] text-[#00ff88]">
-                    <div className="h-1 w-1 rounded-full bg-[#00ff88] animate-pulse" />
-                    <span className="text-[9px] font-mono font-medium uppercase tracking-wider">Live</span>
-                  </div>
-                </div>
-              </div>
-              
-              {/* Intelligent Search Box */}
-              <div className="relative w-full sm:w-64" ref={searchRef}>
-                <form onSubmit={handleSearchSubmit}>
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Search className={`h-3.5 w-3.5 transition-colors ${isSearchFocused ? 'text-[#00e5ff]' : 'text-[#6b7280]'}`} />
-                  </div>
-                  <input
-                    type="text"
-                    value={searchInput}
-                    onChange={(e) => {
-                      setSearchInput(e.target.value);
-                      setIsSearchFocused(true);
-                    }}
-                    onFocus={() => setIsSearchFocused(true)}
-                    placeholder="Search by name or ticker..."
-                    className="w-full bg-[#0a0a0f] border border-[#1e1e2e] text-white text-xs rounded-lg pl-9 pr-3 py-2.5 focus:outline-none focus:border-[#00e5ff] focus:ring-1 focus:ring-[#00e5ff] transition-all placeholder:text-[#6b7280]"
-                  />
-                </form>
-
-                {/* Auto-complete Dropdown */}
-                <AnimatePresence>
-                  {isSearchFocused && searchInput.trim().length > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                      transition={{ duration: 0.2 }}
-                      className="absolute top-[calc(100%+8px)] left-0 w-full glass border border-[#1e1e2e] rounded-lg shadow-2xl overflow-hidden z-50"
-                    >
-                      {filteredStocks.length > 0 ? (
-                        <div className="py-1">
-                          {filteredStocks.map((stock) => (
-                            <button
-                              key={stock.symbol}
-                              onClick={() => handleSelectStock(stock.symbol, stock.exchange)}
-                              className="w-full text-left px-4 py-2.5 hover:bg-[#1a1a2e] transition-colors flex items-center justify-between group"
-                            >
-                              <span className="text-xs text-[#e8e8ed] group-hover:text-white truncate pr-4">{stock.name}</span>
-                              <span className="text-[10px] font-mono text-[#00e5ff] bg-[#00e5ff10] px-1.5 py-0.5 rounded flex gap-1 items-center">
-                                <span className="text-[#6b7280]">{stock.exchange}:</span>{stock.symbol}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="px-4 py-3 text-xs text-[#6b7280] text-center">
-                          No local matches. Press Enter to search NASDAQ directly.
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-            
-            {/* Chart Container */}
-            <div className="h-[400px] w-full flex-1">
-              <AdvancedRealTimeChart
-                key={activeSymbol}
-                theme="dark"
-                symbol={activeSymbol}
-                autosize
-                hide_side_toolbar={true}
-                hide_top_toolbar={false}
-              />
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Watchlist */}
-        <motion.div variants={itemVariants} className="lg:col-span-3">
-          <div className="glass gradient-border rounded-xl h-full relative z-0">
-            <div className="px-5 py-4 border-b border-[#1e1e2e]">
-              <h3 className="text-sm font-semibold text-white">Watchlist</h3>
-              <p className="text-[11px] text-[#6b7280] mt-0.5">Click a row to view chart</p>
-            </div>
-            <div className="p-3">
-              {WATCHLIST.map((stock, index) => {
-                const fullSymbol = `${stock.exchange}:${stock.symbol}`;
-                const isActive = activeSymbol === fullSymbol;
-                return (
+              <AnimatePresence>
+                {isSearchFocused && searchInput.trim().length > 0 && (
                   <motion.div
-                    key={stock.symbol}
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.6 + index * 0.08, duration: 0.4, ease: "easeOut" }}
-                    onClick={() => handleSelectStock(stock.symbol, stock.exchange)}
-                    className={`flex items-center justify-between px-3 py-3 rounded-lg cursor-pointer transition-all duration-300 group ${
-                      isActive ? "bg-[#00e5ff15] border border-[#00e5ff30]" : "hover:bg-[#1a1a2e50] border border-transparent"
-                    }`}
+                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.16 }}
+                    className="absolute top-[calc(100%+8px)] left-0 w-full rounded-2xl bg-[#121216]/95 backdrop-blur-2xl border border-white/15 shadow-2xl overflow-hidden z-50"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={`h-8 w-8 rounded-lg flex items-center justify-center text-[10px] font-bold font-mono transition-colors ${
-                        isActive ? "bg-[#00e5ff30] text-[#00e5ff]" : "bg-[#1a1a2e] text-[#00e5ff] group-hover:bg-[#00e5ff15]"
-                      }`}>
-                        {stock.symbol.slice(0, 2)}
+                    {filteredStocks.length > 0 ? (
+                      <div className="py-1.5">
+                        {filteredStocks.map((stock) => (
+                          <button
+                            key={stock.symbol}
+                            type="button"
+                            onClick={() => selectStock(stock.symbol, stock.exchange)}
+                            className="w-full text-left px-4 py-2.5 hover:bg-white/[0.08] transition-colors flex items-center justify-between"
+                          >
+                            <span className="text-xs text-white/90 truncate pr-3">{stock.name}</span>
+                            <span className="text-[10px] font-mono text-[#6ee7b7] bg-[#34d399]/15 px-2 py-0.5 rounded-full shrink-0">
+                              {stock.exchange}:{stock.symbol}
+                            </span>
+                          </button>
+                        ))}
                       </div>
-                      <div>
-                        <p className={`text-sm font-medium ${isActive ? "text-[#00e5ff]" : "text-white"}`}>{stock.symbol}</p>
-                        <p className="text-[11px] text-[#6b7280]">{stock.name}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className={`text-sm font-mono font-medium ${isActive ? "text-[#00e5ff]" : "text-white"}`}>
-                        ${stock.price.toFixed(2)}
+                    ) : (
+                      <p className="px-4 py-3 text-xs text-white/55 text-center">
+                        No local matches. Press Enter to load NASDAQ:{searchInput.trim().toUpperCase()}.
                       </p>
-                      <div className={`flex items-center justify-end gap-0.5 text-[11px] font-mono font-medium ${stock.isUp ? "text-[#00ff88]" : "text-[#ff3366]"}`}>
-                        {stock.isUp ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-                        {stock.change > 0 ? "+" : ""}{stock.change}%
-                      </div>
-                    </div>
+                    )}
                   </motion.div>
-                );
-              })}
+                )}
+              </AnimatePresence>
             </div>
           </div>
-        </motion.div>
-      </div>
 
-      {/* Recent Reports */}
-      <motion.div variants={itemVariants}>
-        <div className="glass gradient-border rounded-xl relative z-0">
-          <div className="px-5 py-4 border-b border-[#1e1e2e]">
-            <h3 className="text-sm font-semibold text-white">Recent AI Research</h3>
-            <p className="text-[11px] text-[#6b7280] mt-0.5">Generated by the LangGraph swarm</p>
+          {/* Unified Asymmetric Liquidity Ribbon (Replaces uniform KPI cards) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-1 flex items-center gap-3 px-4 py-3 rounded-2xl bg-white/[0.05] border border-white/[0.10]">
+              <div className="h-9 w-9 rounded-xl bg-[#34d399]/16 border border-[#34d399]/30 flex items-center justify-center shrink-0">
+                <Wallet className="h-4 w-4 text-[#34d399]" />
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-white/55">Simulated Equity</p>
+                <p className="text-base font-bold font-mono text-white">
+                  ${portfolioValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/[0.09]">
+              <div className="h-9 w-9 rounded-xl bg-[#e8945a]/16 border border-[#e8945a]/30 flex items-center justify-center shrink-0">
+                <Activity className="h-4 w-4 text-[#e8945a]" />
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-white/55">Dry Powder Cash</p>
+                <p className="text-base font-bold font-mono text-white">
+                  ${cashAvailable.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-[#34d399]/[0.10] border border-[#34d399]/25">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#a7f3d0]">Net P&amp;L Return</p>
+                <p className="text-base font-bold font-mono text-[#6ee7b7]">
+                  +${totalPnL.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 text-xs font-mono font-semibold text-[#6ee7b7] bg-black/25 px-2.5 py-1 rounded-full">
+                <TrendingUp className="h-3.5 w-3.5" />
+                +5.2%
+              </div>
+            </div>
           </div>
-          <div className="p-3 space-y-1">
-            {RECENT_REPORTS.map((report, index) => (
-              <motion.div
-                key={report.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.8 + index * 0.1, duration: 0.4 }}
-              >
-                <Link
-                  href={`/research`}
-                  className="flex items-center justify-between p-4 rounded-lg hover:bg-[#1a1a2e50] transition-all duration-300 group"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="h-10 w-10 rounded-lg bg-[#00e5ff10] flex items-center justify-center group-hover:bg-[#00e5ff20] transition-colors">
-                      <FileText className="h-5 w-5 text-[#00e5ff]" />
+        </div>
+
+        {/* Row 1 (Asymmetric): Portfolio Area Analytics (7 cols) + Notifications Feed (5 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7">
+            <PortfolioAreaChart />
+          </div>
+
+          {/* Recent Activity & Notifications Widget */}
+          <div className="lg:col-span-5 spatial-glass-soft rounded-[26px] p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-[#e8945a]" />
+                  <h3 className="text-sm font-semibold text-white">Signals &amp; Activity</h3>
+                </div>
+                <div className="flex items-center gap-1 bg-white/[0.05] rounded-full p-0.5 border border-white/10">
+                  {(["all", "alerts", "swarm"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setFeedFilter(tab)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium capitalize transition-colors ${
+                        feedFilter === tab
+                          ? "bg-white/15 text-white"
+                          : "text-white/55 hover:text-white"
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {visibleFeed.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 px-3 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.08] spatial-hover"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
+                          item.tone === "emerald" ? "bg-[#34d399]" : "bg-[#e8945a]"
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-white truncate">{item.title}</p>
+                        <p className="text-[11px] text-white/60 truncate">{item.detail}</p>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="text-sm font-medium text-white group-hover:text-[#00e5ff] transition-colors">
-                        {report.symbol} — {report.title}
-                      </h4>
-                      <p className="text-[11px] text-[#6b7280] mt-0.5">Generated on {report.date}</p>
-                    </div>
+                    <span className="text-[10px] font-mono text-white/50 shrink-0">{item.time}</span>
                   </div>
-                  <Badge
-                    className={`text-[10px] font-mono uppercase tracking-wider border ${
-                      report.risk === "Low"
-                        ? "border-[#00ff88] text-[#00ff88] bg-[#00ff8810]"
-                        : report.risk === "High"
-                        ? "border-[#ff3366] text-[#ff3366] bg-[#ff336610]"
-                        : "border-[#ffd700] text-[#ffd700] bg-[#ffd70010]"
-                    } hover:bg-transparent`}
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-3 mt-3 border-t border-white/15 flex items-center justify-between text-[11px]">
+              <span className="text-white/55">4 events today</span>
+              <Link href="/research" className="text-[#6ee7b7] hover:underline font-medium">
+                Open AI Swarm →
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2 (Asymmetric): TradingView Market Canvas (8 cols) + Watchlist Stream (4 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Interactive TradingView Chart */}
+          <div className="lg:col-span-8 spatial-glass-soft rounded-[26px] p-4 sm:p-5 flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm font-semibold text-white">Market Canvas</span>
+                <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-white/15 text-[#6ee7b7] border border-white/20">
+                  {activeSymbol}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { symbol: "MSFT", exchange: "NASDAQ" },
+                  { symbol: "NVDA", exchange: "NASDAQ" },
+                  { symbol: "AAPL", exchange: "NASDAQ" },
+                  { symbol: "UBER", exchange: "NYSE" },
+                ].map((quick) => {
+                  const full = `${quick.exchange}:${quick.symbol}`;
+                  const active = activeSymbol === full;
+                  return (
+                    <button
+                      key={quick.symbol}
+                      type="button"
+                      onClick={() => selectStock(quick.symbol, quick.exchange)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition-all ${
+                        active
+                          ? "bg-[#34d399]/25 text-white border border-[#34d399]/45"
+                          : "bg-white/10 text-white/65 border border-white/15 hover:text-white hover:bg-white/18"
+                      }`}
+                    >
+                      {quick.symbol}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="h-[340px] w-full rounded-2xl overflow-hidden border border-white/15 bg-black/30">
+              {mounted ? (
+                <AdvancedRealTimeChart
+                  key={activeSymbol}
+                  theme="dark"
+                  symbol={activeSymbol}
+                  autosize
+                  hide_side_toolbar
+                  hide_top_toolbar={false}
+                />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center text-xs text-white/60">
+                  Loading Chart...
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Watchlist Stream */}
+          <div className="lg:col-span-4 spatial-glass rounded-[24px] p-4 sm:p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Watchlist</h3>
+                  <p className="text-[11px] text-white/55">Tap ticker to load chart</p>
+                </div>
+                <Link
+                  href="/trading"
+                  className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-[#e8945a]/20 text-[#f6b88e] border border-[#e8945a]/30 hover:bg-[#e8945a]/30 transition-colors"
+                >
+                  Trade
+                </Link>
+              </div>
+
+              <div className="space-y-2">
+                {WATCHLIST.map((stock) => {
+                  const full = `${stock.exchange}:${stock.symbol}`;
+                  const isActive = activeSymbol === full;
+                  return (
+                    <button
+                      key={stock.symbol}
+                      type="button"
+                      onClick={() => selectStock(stock.symbol, stock.exchange)}
+                      className={`w-full text-left flex items-center justify-between px-3 py-2.5 rounded-2xl border transition-all ${
+                        isActive
+                          ? "bg-[#34d399]/16 border-[#34d399]/40 shadow-[0_8px_20px_rgba(52,211,153,0.12)]"
+                          : "bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.09]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="h-8 w-8 rounded-xl bg-white/[0.08] flex items-center justify-center text-[10px] font-mono font-bold text-white shrink-0">
+                          {stock.symbol.slice(0, 2)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white">{stock.symbol}</p>
+                          <p className="text-[10px] text-white/55 truncate">{stock.name}</p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <p className="text-xs font-mono font-semibold text-white">
+                          ${stock.price.toFixed(2)}
+                        </p>
+                        <p
+                          className={`inline-flex items-center justify-end gap-0.5 text-[10px] font-mono ${
+                            stock.isUp ? "text-[#6ee7b7]" : "text-[#fca5a5]"
+                          }`}
+                        >
+                          {stock.isUp ? (
+                            <ArrowUpRight className="h-3 w-3" />
+                          ) : (
+                            <ArrowDownRight className="h-3 w-3" />
+                          )}
+                          {stock.change > 0 ? "+" : ""}
+                          {stock.change}%
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 3: Recent AI Research Briefings */}
+        <div className="spatial-glass-soft rounded-[24px] p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-white">Recent AI Research Briefings</h3>
+              <p className="text-[11px] text-white/55">Synthesized by the 8-agent LangGraph pipeline</p>
+            </div>
+            <Link href="/research" className="text-xs text-[#6ee7b7] hover:underline font-medium">
+              View Workspace →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {RECENT_REPORTS.map((report) => (
+              <Link
+                key={report.id}
+                href="/research"
+                className="flex flex-col justify-between gap-3 p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.08] spatial-hover group"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="h-8 w-8 rounded-xl bg-white/[0.08] flex items-center justify-center">
+                    <FileText className="h-4 w-4 text-[#34d399]" />
+                  </div>
+                  <span
+                    className={`text-[10px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${RISK_CLASSES[report.risk]}`}
                   >
                     {report.risk} Risk
-                  </Badge>
-                </Link>
-              </motion.div>
+                  </span>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-white group-hover:text-[#6ee7b7] transition-colors">
+                    {report.symbol} — {report.title}
+                  </p>
+                  <p className="text-[10px] text-white/55 font-mono mt-1">{report.date}</p>
+                </div>
+              </Link>
             ))}
           </div>
         </div>
-      </motion.div>
-    </motion.div>
+      </motion.section>
+
+      {/* ─── INDEPENDENT RIGHT FLOATING PANEL ──────────────────────────── */}
+      <div className="xl:col-span-4">
+        <SpatialRightPanel />
+      </div>
+    </div>
   );
 }
