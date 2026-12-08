@@ -1,8 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, CandlestickChart } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  CandlestickChart,
+  CheckCircle2,
+  Loader2,
+  RotateCcw,
+} from "lucide-react";
 import PortfolioAreaChart from "@/components/spatial/PortfolioAreaChart";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -15,6 +31,7 @@ type Holding = {
   totalValue: number;
   pnl: string;
   pnlPct: string;
+  isPositive?: boolean;
 };
 type Transaction = {
   id: string;
@@ -25,53 +42,178 @@ type Transaction = {
   price: number;
   total: number;
 };
+type TradingStatePayload = {
+  cash: number;
+  holdingsValue: number;
+  totalEquity: number;
+  holdings: Holding[];
+  transactions: Transaction[];
+};
 
-// ─── Static Data (Preserved) ─────────────────────────────────────────────────
-const INITIAL_HOLDINGS: Holding[] = [
-  { symbol: "AAPL", shares: 50, avgPrice: 145.20, currentPrice: 150.25, totalValue: 7512.50,  pnl: "+$252.50", pnlPct: "+3.4%" },
-  { symbol: "MSFT", shares: 25, avgPrice: 400.00, currentPrice: 410.12, totalValue: 10253.00, pnl: "+$253.00", pnlPct: "+2.5%" },
-  { symbol: "TSLA", shares: 10, avgPrice: 200.00, currentPrice: 180.50, totalValue: 1805.00,  pnl: "-$195.00", pnlPct: "-9.7%" },
-];
-
-const INITIAL_TRANSACTIONS: Transaction[] = [
-  { id: "TXN-001", date: "2026-09-10 14:30", symbol: "AAPL", type: "BUY", shares: 50, price: 145.20, total: 7260.00 },
-  { id: "TXN-002", date: "2026-09-11 09:15", symbol: "MSFT", type: "BUY", shares: 25, price: 400.00, total: 10000.00 },
-  { id: "TXN-003", date: "2026-09-11 11:45", symbol: "TSLA", type: "BUY", shares: 10, price: 200.00, total: 2000.00 },
-];
+const WORKSPACE_TRADING_BASE = "/api/backend/v1/workspace/trading";
 
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function PaperTrading() {
-  const [orderType, setOrderType]       = useState<OrderType>("BUY");
-  const [symbol, setSymbol]             = useState("");
-  const [shares, setShares]             = useState("");
-  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
-  const [orderFeedback, setOrderFeedback] = useState<string | null>(null);
+  const [orderType, setOrderType] = useState<OrderType>("BUY");
+  const [symbol, setSymbol] = useState("");
+  const [shares, setShares] = useState("");
 
-  const unitPrice = 150;
+  const [cash, setCash] = useState<number>(0);
+  const [totalEquity, setTotalEquity] = useState<number>(0);
+  const [holdings, setHoldings] = useState<Holding[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [isLoadingState, setIsLoadingState] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isResetting, setIsResetting] = useState<boolean>(false);
+
+  const [quotedPrice, setQuotedPrice] = useState<number | null>(null);
+  const [quoteSource, setQuoteSource] = useState<string | null>(null);
+  const [isQuoting, setIsQuoting] = useState<boolean>(false);
+
+  const [orderFeedback, setOrderFeedback] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const applyTradingState = useCallback((data: TradingStatePayload) => {
+    setCash(data.cash);
+    setTotalEquity(data.totalEquity);
+    setHoldings(data.holdings);
+    setTransactions(data.transactions);
+  }, []);
+
+  const loadTradingState = useCallback(async () => {
+    setIsLoadingState(true);
+    try {
+      const res = await fetch(`${WORKSPACE_TRADING_BASE}/state`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || json.status !== "success") {
+        throw new Error(json.message || "Failed to load trading state.");
+      }
+      applyTradingState(json.data);
+    } catch (err) {
+      setOrderFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Unable to connect to trading API.",
+      });
+    } finally {
+      setIsLoadingState(false);
+    }
+  }, [applyTradingState]);
+
+  useEffect(() => {
+    void loadTradingState();
+  }, [loadTradingState]);
+
+  // Debounced live quote lookup when typing a ticker symbol
+  useEffect(() => {
+    const clean = symbol.trim().toUpperCase();
+    if (!clean) {
+      setQuotedPrice(null);
+      setQuoteSource(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setIsQuoting(true);
+      try {
+        const res = await fetch(
+          `${WORKSPACE_TRADING_BASE}/quote?symbol=${encodeURIComponent(clean)}`,
+          { signal: controller.signal, cache: "no-store" }
+        );
+        const json = await res.json();
+        if (res.ok && json.status === "success") {
+          setQuotedPrice(json.data.price);
+          setQuoteSource(json.data.source);
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          setQuotedPrice(null);
+        }
+      } finally {
+        setIsQuoting(false);
+      }
+    }, 380);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [symbol]);
+
   const qtyNum = Number(shares) || 0;
-  const estimatedValue = (qtyNum * unitPrice).toFixed(2);
+  const effectiveUnitPrice = quotedPrice ?? 0;
+  const estimatedValue = (qtyNum * effectiveUnitPrice).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
+  const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanSymbol = symbol.trim().toUpperCase();
-    if (!cleanSymbol || qtyNum <= 0) return;
+    if (!cleanSymbol || qtyNum <= 0 || isSubmitting) return;
 
-    const now = new Date();
-    const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
-    const newTxn: Transaction = {
-      id: `TXN-${String(transactions.length + 1).padStart(3, "0")}`,
-      date: stamp,
-      symbol: cleanSymbol,
-      type: orderType,
-      shares: qtyNum,
-      price: unitPrice,
-      total: qtyNum * unitPrice,
-    };
+    setIsSubmitting(true);
+    setOrderFeedback(null);
 
-    setTransactions((prev) => [newTxn, ...prev]);
-    setOrderFeedback(`Simulated ${orderType} order for ${qtyNum} ${cleanSymbol} recorded.`);
-    setSymbol("");
-    setShares("");
+    try {
+      const res = await fetch(`${WORKSPACE_TRADING_BASE}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: cleanSymbol,
+          side: orderType,
+          shares: qtyNum,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || json.status !== "success") {
+        throw new Error(json.message || "Order rejected.");
+      }
+
+      const { order, state } = json.data;
+      applyTradingState(state);
+      setOrderFeedback({
+        kind: "success",
+        text: `Executed ${order.type} ${order.shares} ${order.symbol} @ $${Number(order.price).toFixed(2)} ($${Number(order.total).toLocaleString("en-US", { minimumFractionDigits: 2 })}).`,
+      });
+      setSymbol("");
+      setShares("");
+      setQuotedPrice(null);
+    } catch (err) {
+      setOrderFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to submit simulated order.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleResetAccount = async () => {
+    if (isResetting) return;
+    setIsResetting(true);
+    setOrderFeedback(null);
+    try {
+      const res = await fetch(`${WORKSPACE_TRADING_BASE}/reset`, { method: "POST" });
+      const json = await res.json();
+      if (!res.ok || json.status !== "success") {
+        throw new Error(json.message || "Unable to reset account.");
+      }
+      applyTradingState(json.data);
+      setOrderFeedback({
+        kind: "success",
+        text: "Paper account reset to baseline positions and cash.",
+      });
+    } catch (err) {
+      setOrderFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to reset account.",
+      });
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   return (
@@ -87,15 +229,29 @@ export default function PaperTrading() {
             Paper Trading
           </h2>
           <p className="text-xs sm:text-sm text-[#929B9D] mt-0.5">
-            Execute simulated trades and monitor strategy allocation in real time.
+            Execute simulated trades at live market quotes backed by persistent FastAPI state.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#191F22] border border-[#35C9E8]/30 text-[#35C9E8] shrink-0">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <p className="text-xs font-medium tracking-wide">
-            SIMULATED TRADING ENVIRONMENT — NO REAL MONEY IS INVOLVED.
-          </p>
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="px-4 py-2.5 rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.1)]">
+            <p className="text-[10px] uppercase tracking-wider text-[#929B9D]">Available Cash</p>
+            <p className="text-sm font-mono font-bold text-[#20DDA0]">
+              {isLoadingState ? "..." : `$${cash.toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+            </p>
+          </div>
+          <div className="px-4 py-2.5 rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.1)]">
+            <p className="text-[10px] uppercase tracking-wider text-[#929B9D]">Total Equity</p>
+            <p className="text-sm font-mono font-bold text-[#F4F7F6]">
+              {isLoadingState ? "..." : `$${totalEquity.toLocaleString("en-US", { minimumFractionDigits: 2 })}`}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#191F22] border border-[#35C9E8]/30 text-[#35C9E8]">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <p className="text-[11px] font-medium tracking-wide">
+              SIMULATED DESK
+            </p>
+          </div>
         </div>
       </div>
 
@@ -106,9 +262,21 @@ export default function PaperTrading() {
           onSubmit={handleSubmitOrder}
           className="lg:col-span-4 spatial-glass rounded-2xl p-5 space-y-4 lg:sticky lg:top-5"
         >
-          <div className="pb-3 border-b border-[rgba(244,247,246,0.08)]">
-            <h3 className="text-base font-semibold text-[#F4F7F6]">Order Ticket</h3>
-            <p className="text-xs text-[#929B9D]">Submit a simulated market order.</p>
+          <div className="pb-3 border-b border-[rgba(244,247,246,0.08)] flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-[#F4F7F6]">Order Ticket</h3>
+              <p className="text-xs text-[#929B9D]">Submit a simulated market order.</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetAccount}
+              disabled={isResetting}
+              title="Reset paper account to baseline"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-[11px] text-[#929B9D] hover:text-[#F4F7F6] transition-colors disabled:opacity-50"
+            >
+              <RotateCcw className={`h-3 w-3 ${isResetting ? "animate-spin" : ""}`} />
+              Reset
+            </button>
           </div>
 
           {/* Buy / Sell Toggle */}
@@ -132,62 +300,81 @@ export default function PaperTrading() {
           </div>
 
           {/* Inputs */}
-          {[
-            {
-              label: "Symbol",
-              value: symbol,
-              onChange: (v: string) => setSymbol(v.toUpperCase()),
-              type: "text",
-              placeholder: "e.g. AAPL",
-            },
-            {
-              label: "Quantity (Shares)",
-              value: shares,
-              onChange: (v: string) => setShares(v),
-              type: "number",
-              placeholder: "0",
-            },
-          ].map((field) => (
-            <div key={field.label} className="space-y-1.5">
-              <label className="text-xs font-medium text-[#929B9D]">{field.label}</label>
-              <input
-                type={field.type}
-                min={field.type === "number" ? 1 : undefined}
-                placeholder={field.placeholder}
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-                className="w-full rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.12)] px-4 py-2.5 text-sm font-mono text-[#F4F7F6] placeholder:text-[#929B9D]/60 focus:outline-none focus:border-[#20DDA0]"
-              />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-[#929B9D]">Symbol</label>
+              {isQuoting ? (
+                <span className="text-[11px] font-mono text-[#35C9E8] inline-flex items-center gap-1">
+                  <Loader2 className="h-3 w-3 animate-spin" /> quoting...
+                </span>
+              ) : quotedPrice !== null ? (
+                <span className="text-[11px] font-mono text-[#20DDA0]">
+                  Last: ${quotedPrice.toFixed(2)} {quoteSource === "fallback" ? "(ref)" : ""}
+                </span>
+              ) : null}
             </div>
-          ))}
+            <input
+              type="text"
+              placeholder="e.g. NVDA"
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+              className="w-full rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.12)] px-4 py-2.5 text-sm font-mono text-[#F4F7F6] placeholder:text-[#929B9D]/60 focus:outline-none focus:border-[#20DDA0]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-[#929B9D]">Quantity (Shares)</label>
+            <input
+              type="number"
+              min={1}
+              placeholder="0"
+              value={shares}
+              onChange={(e) => setShares(e.target.value)}
+              className="w-full rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.12)] px-4 py-2.5 text-sm font-mono text-[#F4F7F6] placeholder:text-[#929B9D]/60 focus:outline-none focus:border-[#20DDA0]"
+            />
+          </div>
 
           {/* Estimated Cost */}
           <div className="pt-3 border-t border-[rgba(244,247,246,0.08)] flex justify-between items-center">
-            <span className="text-xs text-[#929B9D]">Estimated Value</span>
-            <span className="text-lg font-bold font-mono text-[#F4F7F6]">${estimatedValue}</span>
+            <span className="text-xs text-[#929B9D]">Estimated Market Value</span>
+            <span className="text-lg font-bold font-mono text-[#F4F7F6]">
+              {quotedPrice !== null ? `$${estimatedValue}` : "--"}
+            </span>
           </div>
 
           <button
             type="submit"
-            disabled={!symbol.trim() || qtyNum <= 0}
+            disabled={!symbol.trim() || qtyNum <= 0 || isSubmitting}
             className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-colors disabled:opacity-45 ${
               orderType === "BUY"
                 ? "bg-[#20DDA0] hover:bg-[#3ee8b2] text-[#071913]"
                 : "bg-[#F06464] hover:bg-[#f57c7c] text-[#F4F7F6]"
             }`}
           >
-            {orderType === "BUY" ? (
+            {isSubmitting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : orderType === "BUY" ? (
               <ArrowDownToLine className="w-4 h-4" />
             ) : (
               <ArrowUpFromLine className="w-4 h-4" />
             )}
-            Submit {orderType} Order
+            {isSubmitting ? "Executing Order..." : `Submit ${orderType} Order`}
           </button>
 
           {orderFeedback && (
-            <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#20DDA0]/15 border border-[#20DDA0]/30 text-xs text-[#20DDA0]">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              <span>{orderFeedback}</span>
+            <div
+              className={`flex items-start gap-2 px-3 py-2.5 rounded-xl text-xs border ${
+                orderFeedback.kind === "success"
+                  ? "bg-[#20DDA0]/15 border-[#20DDA0]/30 text-[#20DDA0]"
+                  : "bg-[#F06464]/15 border-[#F06464]/30 text-[#F06464]"
+              }`}
+            >
+              {orderFeedback.kind === "success" ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              )}
+              <span>{orderFeedback.text}</span>
             </div>
           )}
         </form>
@@ -198,9 +385,16 @@ export default function PaperTrading() {
 
           {/* Current Holdings */}
           <div id="holdings" className="spatial-glass rounded-2xl p-5 overflow-x-auto scroll-mt-6">
-            <div className="mb-3">
-              <h3 className="text-base font-semibold text-[#F4F7F6]">Current Holdings</h3>
-              <p className="text-xs text-[#929B9D]">Your simulated portfolio positions.</p>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-[#F4F7F6]">Current Holdings</h3>
+                <p className="text-xs text-[#929B9D]">
+                  Live mark-to-market positions. Click any row to populate Order Ticket.
+                </p>
+              </div>
+              {isLoadingState && (
+                <Loader2 className="h-4 w-4 animate-spin text-[#20DDA0]" />
+              )}
             </div>
             <Table>
               <TableHeader>
@@ -214,22 +408,34 @@ export default function PaperTrading() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {INITIAL_HOLDINGS.map((pos) => (
-                  <TableRow key={pos.symbol} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
-                    <TableCell className="font-mono font-bold text-[#F4F7F6]">{pos.symbol}</TableCell>
-                    <TableCell className="text-right font-mono text-[#F4F7F6]/85">{pos.shares}</TableCell>
-                    <TableCell className="text-right font-mono text-[#929B9D]">${pos.avgPrice.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-mono text-[#F4F7F6]/85">${pos.currentPrice.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${pos.totalValue.toFixed(2)}</TableCell>
-                    <TableCell
-                      className={`text-right font-mono font-semibold ${
-                        pos.pnl.startsWith("+") ? "text-[#20DDA0]" : "text-[#F06464]"
-                      }`}
-                    >
-                      {pos.pnl} <span className="text-[11px] opacity-75">({pos.pnlPct})</span>
+                {holdings.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-xs text-[#929B9D] py-6">
+                      {isLoadingState ? "Loading positions..." : "No open positions."}
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  holdings.map((pos) => (
+                    <TableRow
+                      key={pos.symbol}
+                      onClick={() => setSymbol(pos.symbol)}
+                      className="cursor-pointer border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70"
+                    >
+                      <TableCell className="font-mono font-bold text-[#F4F7F6]">{pos.symbol}</TableCell>
+                      <TableCell className="text-right font-mono text-[#F4F7F6]/85">{pos.shares}</TableCell>
+                      <TableCell className="text-right font-mono text-[#929B9D]">${pos.avgPrice.toFixed(2)}</TableCell>
+                      <TableCell className="text-right font-mono text-[#F4F7F6]/85">${pos.currentPrice.toFixed(2)}</TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${pos.totalValue.toLocaleString("en-US", { minimumFractionDigits: 2 })}</TableCell>
+                      <TableCell
+                        className={`text-right font-mono font-semibold ${
+                          (pos.isPositive ?? pos.pnl.startsWith("+")) ? "text-[#20DDA0]" : "text-[#F06464]"
+                        }`}
+                      >
+                        {pos.pnl} <span className="text-[11px] opacity-75">({pos.pnlPct})</span>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </div>
@@ -238,7 +444,7 @@ export default function PaperTrading() {
           <div className="spatial-glass rounded-2xl p-5 overflow-x-auto">
             <div className="mb-3">
               <h3 className="text-base font-semibold text-[#F4F7F6]">Transaction History</h3>
-              <p className="text-xs text-[#929B9D]">Simulated execution ledger.</p>
+              <p className="text-xs text-[#929B9D]">Persisted simulated execution ledger.</p>
             </div>
             <Table>
               <TableHeader>
@@ -252,26 +458,34 @@ export default function PaperTrading() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {transactions.map((txn) => (
-                  <TableRow key={txn.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
-                    <TableCell className="text-xs font-mono text-[#929B9D]">{txn.date}</TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                          txn.type === "BUY"
-                            ? "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/30"
-                            : "bg-[#F06464]/15 text-[#F06464] border border-[#F06464]/30"
-                        }`}
-                      >
-                        {txn.type}
-                      </span>
+                {transactions.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-xs text-[#929B9D] py-6">
+                      {isLoadingState ? "Loading order ledger..." : "No executed transactions yet."}
                     </TableCell>
-                    <TableCell className="font-mono font-semibold text-[#F4F7F6]">{txn.symbol}</TableCell>
-                    <TableCell className="text-right font-mono text-[#F4F7F6]/85">{txn.shares}</TableCell>
-                    <TableCell className="text-right font-mono text-[#929B9D]">${txn.price.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${txn.total.toFixed(2)}</TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  transactions.map((txn) => (
+                    <TableRow key={txn.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
+                      <TableCell className="text-xs font-mono text-[#929B9D]">{txn.date}</TableCell>
+                      <TableCell>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                            txn.type === "BUY"
+                              ? "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/30"
+                              : "bg-[#F06464]/15 text-[#F06464] border border-[#F06464]/30"
+                          }`}
+                        >
+                          {txn.type}
+                        </span>
+                      </TableCell>
+                      <TableCell className="font-mono font-semibold text-[#F4F7F6]">{txn.symbol}</TableCell>
+                      <TableCell className="text-right font-mono text-[#F4F7F6]/85">{txn.shares}</TableCell>
+                      <TableCell className="text-right font-mono text-[#929B9D]">${txn.price.toFixed(2)}</TableCell>
+                      <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${txn.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}</TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </div>

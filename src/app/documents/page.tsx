@@ -1,7 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   UploadCloud,
   FileText,
@@ -10,24 +17,21 @@ import {
   Loader2,
   AlertCircle,
   Database,
+  Download,
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type DocStatus = "ready" | "ingesting" | "failed";
 type DocumentItem = {
-  id: number;
+  id: string;
   name: string;
   date: string;
   status: DocStatus;
+  fileSize?: number;
+  hasFile?: boolean;
 };
 
-// ─── Initial Data (Preserved) ────────────────────────────────────────────────
-const INITIAL_DOCUMENTS: DocumentItem[] = [
-  { id: 1, name: "MSFT_Q3_2026_Earnings_Call_Transcript.pdf", date: "2026-09-12", status: "ready" },
-  { id: 2, name: "TSLA_Annual_Report_2025.pdf",               date: "2026-09-11", status: "ready" },
-  { id: 3, name: "AAPL_Investor_Deck_v4.pdf",                 date: "2026-09-14", status: "ingesting" },
-  { id: 4, name: "Corrupted_File_Upload.pdf",                 date: "2026-09-10", status: "failed" },
-];
+const WORKSPACE_DOCS_BASE = "/api/backend/v1/workspace/documents";
 
 const STATUS_BADGE: Record<DocStatus, { label: string; classes: string; icon: React.ReactNode }> = {
   ready: {
@@ -48,24 +52,103 @@ const STATUS_BADGE: Record<DocStatus, { label: string; classes: string; icon: Re
 };
 
 export default function DocumentsWorkspace() {
-  const [documents, setDocuments] = useState<DocumentItem[]>(INITIAL_DOCUMENTS);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const addFiles = (fileList: FileList | null) => {
+  const loadDocuments = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(WORKSPACE_DOCS_BASE, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || json.status !== "success") {
+        throw new Error(json.message || "Failed to load documents.");
+      }
+      setDocuments(json.data);
+    } catch (err) {
+      setStatusMessage({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Unable to load documents.",
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDocuments();
+  }, [loadDocuments]);
+
+  const uploadFiles = async (fileList: FileList | null) => {
     if (!fileList?.length) return;
+    setStatusMessage(null);
     const today = new Date().toISOString().slice(0, 10);
-    const added: DocumentItem[] = Array.from(fileList).map((file, idx) => ({
-      id: Date.now() + idx,
-      name: file.name,
-      date: today,
-      status: "ingesting",
-    }));
-    setDocuments((prev) => [...added, ...prev]);
+
+    for (const file of Array.from(fileList)) {
+      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setDocuments((prev) => [
+        { id: tempId, name: file.name, date: today, status: "ingesting", fileSize: file.size },
+        ...prev,
+      ]);
+
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const res = await fetch(WORKSPACE_DOCS_BASE, {
+          method: "POST",
+          body: formData,
+        });
+        const json = await res.json();
+        if (!res.ok || json.status !== "success") {
+          throw new Error(json.message || `Failed to upload ${file.name}.`);
+        }
+
+        const saved: DocumentItem = json.data;
+        setDocuments((prev) => prev.map((d) => (d.id === tempId ? saved : d)));
+        setStatusMessage({ kind: "success", text: `Uploaded and saved "${saved.name}".` });
+      } catch (err) {
+        setDocuments((prev) =>
+          prev.map((d) => (d.id === tempId ? { ...d, status: "failed" } : d))
+        );
+        setStatusMessage({
+          kind: "error",
+          text: err instanceof Error ? err.message : `Upload error for ${file.name}.`,
+        });
+      }
+    }
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
-  const handleDelete = (id: number) => {
-    setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+  const handleDelete = async (id: string) => {
+    if (id.startsWith("temp-")) {
+      setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+      return;
+    }
+
+    try {
+      const res = await fetch(`${WORKSPACE_DOCS_BASE}/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || json.status !== "success") {
+        throw new Error(json.message || "Failed to delete document.");
+      }
+      setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+    } catch (err) {
+      setStatusMessage({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Delete failed.",
+      });
+    }
   };
 
   return (
@@ -75,20 +158,37 @@ export default function DocumentsWorkspace() {
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-[11px] font-medium text-[#20DDA0] mb-2">
             <Database className="h-3 w-3" />
-            Qdrant RAG Vector Store
+            Vector Knowledge Base
           </div>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7F6]">
             Documents Library
           </h2>
           <p className="text-xs sm:text-sm text-[#929B9D] mt-0.5">
-            Upload private financial PDFs for the AI RAG Agent to index and query.
+            Upload private financial PDFs persisted on the FastAPI backend for RAG indexing.
           </p>
         </div>
 
         <div className="px-4 py-2.5 rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-xs font-mono text-[#F4F7F6] shrink-0">
-          {documents.length} Indexed Files
+          {isLoading ? "Loading..." : `${documents.length} Indexed Files`}
         </div>
       </div>
+
+      {statusMessage && (
+        <div
+          className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs border ${
+            statusMessage.kind === "success"
+              ? "bg-[#20DDA0]/15 border-[#20DDA0]/30 text-[#20DDA0]"
+              : "bg-[#F06464]/15 border-[#F06464]/30 text-[#F06464]"
+          }`}
+        >
+          {statusMessage.kind === "success" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{statusMessage.text}</span>
+        </div>
+      )}
 
       {/* Asymmetric Split: Upload Zone (5 cols) + Library Table (7 cols) */}
       <div className="grid gap-5 lg:grid-cols-12 items-start">
@@ -102,7 +202,7 @@ export default function DocumentsWorkspace() {
           onDrop={(e) => {
             e.preventDefault();
             setIsDragging(false);
-            addFiles(e.dataTransfer.files);
+            void uploadFiles(e.dataTransfer.files);
           }}
           className={`lg:col-span-5 spatial-glass-soft rounded-2xl border-2 border-dashed p-8 flex flex-col items-center justify-center text-center transition-colors ${
             isDragging
@@ -116,7 +216,7 @@ export default function DocumentsWorkspace() {
             accept=".pdf"
             multiple
             className="hidden"
-            onChange={(e) => addFiles(e.target.files)}
+            onChange={(e) => void uploadFiles(e.target.files)}
           />
 
           <div className="h-14 w-14 rounded-2xl bg-[#20DDA0]/15 border border-[#20DDA0]/30 flex items-center justify-center mb-4">
@@ -137,11 +237,14 @@ export default function DocumentsWorkspace() {
 
         {/* Document Library Table */}
         <div className="lg:col-span-7 spatial-glass rounded-2xl p-5 overflow-x-auto">
-          <div className="mb-3 pb-3 border-b border-[rgba(244,247,246,0.08)]">
-            <h3 className="text-base font-semibold text-[#F4F7F6]">Uploaded Documents</h3>
-            <p className="text-xs text-[#929B9D]">
-              Files currently managed in the vector database.
-            </p>
+          <div className="mb-3 pb-3 border-b border-[rgba(244,247,246,0.08)] flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-[#F4F7F6]">Uploaded Documents</h3>
+              <p className="text-xs text-[#929B9D]">
+                Files managed in the workspace library and disk storage.
+              </p>
+            </div>
+            {isLoading && <Loader2 className="h-4 w-4 animate-spin text-[#20DDA0]" />}
           </div>
 
           <Table>
@@ -154,36 +257,55 @@ export default function DocumentsWorkspace() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {documents.map((doc) => {
-                const badge = STATUS_BADGE[doc.status];
-                return (
-                  <TableRow key={doc.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
-                    <TableCell className="font-medium text-xs text-[#F4F7F6] flex items-center gap-2.5">
-                      <FileText className="h-4 w-4 text-[#20DDA0] shrink-0" />
-                      <span className="truncate max-w-[240px] sm:max-w-xs">{doc.name}</span>
-                    </TableCell>
-                    <TableCell className="text-xs font-mono text-[#929B9D]">{doc.date}</TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium ${badge.classes}`}
-                      >
-                        {badge.icon}
-                        {badge.label}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(doc.id)}
-                        aria-label={`Delete ${doc.name}`}
-                        className="p-2 rounded-lg text-[#929B9D] hover:text-[#F06464] hover:bg-[#F06464]/15 transition-colors"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+              {documents.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="text-center text-xs text-[#929B9D] py-8">
+                    {isLoading ? "Loading document library..." : "No documents uploaded yet."}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                documents.map((doc) => {
+                  const badge = STATUS_BADGE[doc.status] ?? STATUS_BADGE.ready;
+                  return (
+                    <TableRow key={doc.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
+                      <TableCell className="font-medium text-xs text-[#F4F7F6] flex items-center gap-2.5">
+                        <FileText className="h-4 w-4 text-[#20DDA0] shrink-0" />
+                        <span className="truncate max-w-[220px] sm:max-w-xs">{doc.name}</span>
+                      </TableCell>
+                      <TableCell className="text-xs font-mono text-[#929B9D]">{doc.date}</TableCell>
+                      <TableCell>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium ${badge.classes}`}
+                        >
+                          {badge.icon}
+                          {badge.label}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {doc.hasFile && (
+                            <a
+                              href={`${WORKSPACE_DOCS_BASE}/${encodeURIComponent(doc.id)}/download`}
+                              aria-label={`Download ${doc.name}`}
+                              className="p-2 rounded-lg text-[#929B9D] hover:text-[#20DDA0] hover:bg-[#20DDA0]/15 transition-colors"
+                            >
+                              <Download className="h-4 w-4" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(doc.id)}
+                            aria-label={`Delete ${doc.name}`}
+                            className="p-2 rounded-lg text-[#929B9D] hover:text-[#F06464] hover:bg-[#F06464]/15 transition-colors"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
             </TableBody>
           </Table>
         </div>
