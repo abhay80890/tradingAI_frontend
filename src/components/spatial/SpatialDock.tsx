@@ -1,20 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
 import {
   LayoutDashboard,
   Search,
   CandlestickChart,
+  Briefcase,
   FileText,
+  Settings,
   Zap,
   PanelLeftOpen,
   PanelLeftClose,
+  X,
+  Check,
 } from "lucide-react";
 
 type NavItem = {
+  id: string;
   href: string;
   label: string;
   subtitle: string;
@@ -22,160 +26,149 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/",          label: "Workspace", subtitle: "Market & Overview", icon: LayoutDashboard },
-  { href: "/research",  label: "AI Swarm",  subtitle: "8-Agent Analysis",  icon: Search },
-  { href: "/trading",   label: "Trade",     subtitle: "Paper Execution",   icon: CandlestickChart },
-  { href: "/documents", label: "Library",   subtitle: "RAG Knowledge",     icon: FileText },
+  { id: "dashboard", href: "/",                  label: "Dashboard",   subtitle: "Market Overview",  icon: LayoutDashboard },
+  { id: "research",  href: "/research",          label: "AI Research", subtitle: "8-Agent Swarm",    icon: Search },
+  { id: "trading",   href: "/trading",           label: "Trading",     subtitle: "Order Execution",  icon: CandlestickChart },
+  { id: "portfolio", href: "/trading#holdings",  label: "Portfolio",   subtitle: "Positions & P&L",  icon: Briefcase },
+  { id: "reports",   href: "/documents",         label: "Reports",     subtitle: "RAG & Filings",    icon: FileText },
 ];
 
 export default function SpatialDock() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
-  const [hoveredHref, setHoveredHref] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [autoStream, setAutoStream] = useState(true);
+  const [defaultTicker, setDefaultTicker] = useState("MSFT");
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedTicker = localStorage.getItem("finpilot_default_ticker");
+      const savedStream = localStorage.getItem("finpilot_auto_stream");
+      if (savedTicker) setDefaultTicker(savedTicker);
+      if (savedStream !== null) setAutoStream(savedStream === "true");
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }, []);
+
+  const savePreferences = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      localStorage.setItem("finpilot_default_ticker", defaultTicker.trim().toUpperCase() || "MSFT");
+      localStorage.setItem("finpilot_auto_stream", String(autoStream));
+    } catch {
+      // Ignore storage access restrictions
+    }
+    setSavedNotice(true);
+    setTimeout(() => {
+      setSavedNotice(false);
+      setSettingsOpen(false);
+    }, 800);
+  };
+
+  const isNavActive = (item: NavItem) => {
+    if (item.id === "portfolio") return false;
+    return pathname === item.href;
+  };
 
   return (
     <>
-      {/* ─── Desktop Floating Vertical Dock (Left Side) ─────────────────── */}
-      <motion.aside
-        initial={{ x: -32, opacity: 0 }}
-        animate={{ x: 0, opacity: 1, width: expanded ? 204 : 74 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        className="hidden lg:flex flex-col justify-between shrink-0 py-4 px-3 rounded-[28px] spatial-glass relative z-30 select-none self-center max-h-[calc(100vh-112px)]"
-        aria-label="Primary spatial navigation"
+      {/* ─── Desktop Collapsible Institutional Sidebar (76px collapsed) ─── */}
+      <aside
+        aria-label="Primary navigation sidebar"
+        style={{ width: expanded ? 216 : 76 }}
+        className="hidden lg:flex flex-col justify-between shrink-0 py-4 px-2.5 rounded-2xl spatial-glass transition-[width] duration-200 ease-out relative z-30 select-none h-[calc(100vh-112px)] sticky top-5"
       >
-        {/* Brand Emblem */}
-        <div className="flex flex-col items-center gap-3 pb-4 border-b border-white/15">
+        {/* Brand Header */}
+        <div className="flex flex-col items-center pb-4 border-b border-[rgba(244,247,246,0.08)]">
           <Link
             href="/"
-            className="flex items-center gap-3 w-full justify-center group"
+            className={`flex items-center gap-3 w-full px-1.5 ${
+              expanded ? "justify-start" : "justify-center"
+            }`}
             aria-label="FinPilot AI Home"
           >
-            <div className="h-11 w-11 shrink-0 rounded-2xl bg-[#34d399]/20 border border-[#34d399]/40 flex items-center justify-center shadow-[0_0_24px_rgba(52,211,153,0.18)] group-hover:scale-105 transition-transform">
-              <Zap className="h-5 w-5 text-[#34d399]" strokeWidth={2.2} />
+            <div className="h-10 w-10 shrink-0 rounded-xl bg-[#20DDA0]/15 border border-[#20DDA0]/35 flex items-center justify-center">
+              <Zap className="h-5 w-5 text-[#20DDA0]" strokeWidth={2.2} />
             </div>
-
-            <AnimatePresence initial={false}>
-              {expanded && (
-                <motion.div
-                  initial={{ opacity: 0, width: 0 }}
-                  animate={{ opacity: 1, width: "auto" }}
-                  exit={{ opacity: 0, width: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="overflow-hidden whitespace-nowrap pr-2"
-                >
-                  <p className="text-sm font-semibold tracking-tight text-white">
-                    Fin<span className="text-[#34d399]">Pilot</span>
-                  </p>
-                  <p className="text-[10px] uppercase tracking-[0.18em] text-white/60">
-                    Spatial OS
-                  </p>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {expanded && (
+              <div className="overflow-hidden whitespace-nowrap">
+                <p className="text-sm font-semibold tracking-tight text-[#F4F7F6]">
+                  Fin<span className="text-[#20DDA0]">Pilot</span>
+                </p>
+                <p className="text-[10px] uppercase tracking-[0.18em] text-[#929B9D]">
+                  Terminal AI
+                </p>
+              </div>
+            )}
           </Link>
         </div>
 
-        {/* Navigation Icons */}
-        <nav className="flex flex-col gap-2 py-5">
+        {/* Navigation Links */}
+        <nav className="flex flex-col gap-1.5 py-4 flex-1">
           {NAV_ITEMS.map((item) => {
-            const isActive = pathname === item.href;
+            const active = isNavActive(item);
             const Icon = item.icon;
-            const showTooltip = !expanded && hoveredHref === item.href;
-
             return (
-              <div
-                key={item.href}
-                className="relative"
-                onMouseEnter={() => setHoveredHref(item.href)}
-                onMouseLeave={() => setHoveredHref(null)}
+              <Link
+                key={item.id}
+                href={item.href}
+                title={expanded ? undefined : `${item.label} — ${item.subtitle}`}
+                aria-label={item.label}
+                className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 ${
+                  expanded ? "justify-start" : "justify-center"
+                } ${
+                  active
+                    ? "bg-[#191F22] text-[#F4F7F6] border border-[#20DDA0]/30"
+                    : "text-[#929B9D] hover:text-[#F4F7F6] hover:bg-[#191F22]/70 border border-transparent"
+                }`}
               >
-                <Link
-                  href={item.href}
-                  aria-label={item.label}
-                  className={`relative flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors duration-200 ${
-                    expanded ? "justify-start" : "justify-center"
-                  } ${
-                    isActive
-                      ? "text-white"
-                      : "text-white/65 hover:text-white hover:bg-white/10"
+                {active && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-[#20DDA0]" />
+                )}
+                <Icon
+                  className={`h-[18px] w-[18px] shrink-0 ${
+                    active ? "text-[#20DDA0]" : "group-hover:text-[#F4F7F6]"
                   }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="spatialDockActive"
-                      transition={{ type: "spring", stiffness: 360, damping: 28 }}
-                      className="absolute inset-0 rounded-2xl bg-white/[0.12] border border-white/18 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
-                    />
-                  )}
-
-                  {/* Emerald Active Indicator Dot */}
-                  {isActive && (
-                    <span className="absolute -left-1.5 top-1/2 -translate-y-1/2 h-5 w-1 rounded-full bg-[#34d399] shadow-[0_0_10px_#34d399]" />
-                  )}
-
-                  <Icon
-                    className={`relative z-10 h-5 w-5 shrink-0 transition-transform duration-200 ${
-                      isActive ? "text-[#34d399] scale-105" : "group-hover:scale-105"
-                    }`}
-                  />
-
-                  <AnimatePresence initial={false}>
-                    {expanded && (
-                      <motion.div
-                        initial={{ opacity: 0, x: -6 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -6 }}
-                        transition={{ duration: 0.18 }}
-                        className="relative z-10 overflow-hidden whitespace-nowrap"
-                      >
-                        <p className="text-xs font-semibold leading-none">{item.label}</p>
-                        <p className="text-[10px] text-white/55 mt-1">{item.subtitle}</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </Link>
-
-                {/* Floating Glass Hover Label (collapsed mode) */}
-                <AnimatePresence>
-                  {showTooltip && (
-                    <motion.div
-                      initial={{ opacity: 0, x: -6, scale: 0.96 }}
-                      animate={{ opacity: 1, x: 0, scale: 1 }}
-                      exit={{ opacity: 0, x: -6, scale: 0.96 }}
-                      transition={{ duration: 0.16 }}
-                      className="pointer-events-none absolute left-[calc(100%+14px)] top-1/2 -translate-y-1/2 z-50 px-3 py-1.5 rounded-xl spatial-glass-elevated whitespace-nowrap"
-                    >
-                      <p className="text-xs font-semibold text-white">{item.label}</p>
-                      <p className="text-[10px] text-white/65">{item.subtitle}</p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                />
+                {expanded && (
+                  <div className="overflow-hidden whitespace-nowrap">
+                    <p className="text-xs font-semibold leading-tight">{item.label}</p>
+                    <p className="text-[10px] text-[#929B9D]">{item.subtitle}</p>
+                  </div>
+                )}
+              </Link>
             );
           })}
-        </nav>
 
-        {/* Bottom Dock Controls: Live Agent Status + Expand Toggle */}
-        <div className="flex flex-col items-center gap-2.5 pt-4 border-t border-white/15">
-          <div
-            className={`flex items-center gap-2.5 rounded-2xl bg-white/10 border border-white/15 px-3 py-2 w-full ${
+          {/* Settings Trigger */}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title={expanded ? undefined : "Settings — Terminal Preferences"}
+            aria-label="Settings"
+            className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors duration-150 text-[#929B9D] hover:text-[#F4F7F6] hover:bg-[#191F22]/70 border border-transparent ${
               expanded ? "justify-start" : "justify-center"
             }`}
-            title="8 LangGraph Agents Online"
           >
-            <span className="h-2 w-2 rounded-full bg-[#34d399] animate-pulse shrink-0 shadow-[0_0_8px_#34d399]" />
+            <Settings className="h-[18px] w-[18px] shrink-0 group-hover:text-[#35C9E8]" />
             {expanded && (
-              <span className="text-[11px] font-medium text-white/80 whitespace-nowrap">
-                8 Agents Ready
-              </span>
+              <div className="overflow-hidden whitespace-nowrap text-left">
+                <p className="text-xs font-semibold leading-tight">Settings</p>
+                <p className="text-[10px] text-[#929B9D]">Preferences</p>
+              </div>
             )}
-          </div>
+          </button>
+        </nav>
 
+        {/* Bottom Collapse / Expand Control */}
+        <div className="pt-3 border-t border-[rgba(244,247,246,0.08)]">
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            aria-label={expanded ? "Collapse navigation dock" : "Expand navigation dock"}
-            className={`flex items-center gap-2.5 rounded-2xl px-3 py-2.5 w-full text-white/70 hover:text-white hover:bg-white/12 transition-colors ${
+            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 w-full text-[#929B9D] hover:text-[#F4F7F6] hover:bg-[#191F22] transition-colors ${
               expanded ? "justify-start" : "justify-center"
             }`}
           >
@@ -189,43 +182,131 @@ export default function SpatialDock() {
             )}
           </button>
         </div>
-      </motion.aside>
+      </aside>
 
-      {/* ─── Tablet / Mobile Top Compact Floating Nav ───────────────────── */}
+      {/* ─── Tablet / Mobile Compact Navigation Bar ─────────────────────── */}
       <nav
-        aria-label="Mobile spatial navigation"
-        className="lg:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-2xl spatial-glass mb-3"
+        aria-label="Mobile navigation"
+        className="lg:hidden flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl spatial-glass"
       >
-        <Link href="/" className="flex items-center gap-2 pr-2">
-          <div className="h-8 w-8 rounded-xl bg-[#34d399]/20 border border-[#34d399]/40 flex items-center justify-center">
-            <Zap className="h-4 w-4 text-[#34d399]" />
+        <Link href="/" className="flex items-center gap-2 shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-[#20DDA0]/15 border border-[#20DDA0]/35 flex items-center justify-center">
+            <Zap className="h-4 w-4 text-[#20DDA0]" />
           </div>
-          <span className="text-sm font-semibold text-white hidden sm:inline">
-            Fin<span className="text-[#34d399]">Pilot</span>
+          <span className="text-sm font-semibold text-[#F4F7F6] hidden sm:inline">
+            Fin<span className="text-[#20DDA0]">Pilot</span>
           </span>
         </Link>
 
-        <div className="flex items-center gap-1 overflow-x-auto">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
           {NAV_ITEMS.map((item) => {
-            const isActive = pathname === item.href;
+            const active = isNavActive(item);
             const Icon = item.icon;
             return (
               <Link
-                key={item.href}
+                key={item.id}
                 href={item.href}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${
-                  isActive
-                    ? "bg-white/20 text-white border border-white/25"
-                    : "text-white/70 hover:text-white hover:bg-white/10"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? "bg-[#191F22] text-[#F4F7F6] border border-[#20DDA0]/30"
+                    : "text-[#929B9D] hover:text-[#F4F7F6]"
                 }`}
               >
-                <Icon className={`h-4 w-4 ${isActive ? "text-[#34d399]" : ""}`} />
+                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-[#20DDA0]" : ""}`} />
                 <span>{item.label}</span>
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open Settings"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#929B9D] hover:text-[#F4F7F6] shrink-0"
+          >
+            <Settings className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Settings</span>
+          </button>
         </div>
       </nav>
+
+      {/* ─── Terminal Settings Modal ────────────────────────────────────── */}
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Terminal Settings"
+        >
+          <form
+            onSubmit={savePreferences}
+            className="w-full max-w-md rounded-2xl bg-[#121619] border border-[rgba(244,247,246,0.12)] p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[rgba(244,247,246,0.08)]">
+              <div>
+                <h3 className="text-base font-semibold text-[#F4F7F6]">Terminal Settings</h3>
+                <p className="text-xs text-[#929B9D]">Configure FinPilot AI research preferences.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Close settings"
+                className="p-1.5 rounded-lg text-[#929B9D] hover:text-[#F4F7F6] hover:bg-[#191F22]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#929B9D] mb-1.5">
+                  Default Watch Ticker
+                </label>
+                <input
+                  type="text"
+                  value={defaultTicker}
+                  onChange={(e) => setDefaultTicker(e.target.value.toUpperCase())}
+                  className="w-full rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.12)] px-3.5 py-2.5 text-sm font-mono text-[#F4F7F6] focus:outline-none focus:border-[#20DDA0]"
+                />
+              </div>
+
+              <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.08)] cursor-pointer">
+                <div>
+                  <p className="text-xs font-medium text-[#F4F7F6]">Live Market Indicators</p>
+                  <p className="text-[11px] text-[#929B9D]">Show market percentage pulse in bottom dock</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={autoStream}
+                  onChange={(e) => setAutoStream(e.target.checked)}
+                  className="h-4 w-4 accent-[#20DDA0]"
+                />
+              </label>
+
+              <div className="p-3.5 rounded-xl bg-[#0B0D0F] border border-[rgba(244,247,246,0.07)] text-xs space-y-1">
+                <p className="text-[#929B9D]">Backend Orchestrator</p>
+                <p className="font-mono text-[#20DDA0]">LangGraph 8-Agent Pipeline · FastAPI</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-medium text-[#929B9D] hover:text-[#F4F7F6] bg-[#191F22]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#20DDA0] hover:bg-[#3ee8b2] text-[#071913]"
+              >
+                {savedNotice ? <Check className="h-3.5 w-3.5" /> : null}
+                {savedNotice ? "Saved" : "Save Preferences"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

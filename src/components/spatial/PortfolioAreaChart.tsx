@@ -61,18 +61,18 @@ function GlassTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-2xl bg-[#121216]/95 backdrop-blur-xl border border-white/15 px-3.5 py-2.5 shadow-2xl">
-      <p className="text-[11px] font-mono text-white/60 mb-1.5">{label}</p>
+    <div className="rounded-xl bg-[#121619]/95 backdrop-blur-xl border border-[rgba(244,247,246,0.12)] px-3.5 py-2.5 shadow-2xl">
+      <p className="text-[11px] font-mono text-[#929B9D] mb-1.5">{label}</p>
       {payload.map((entry) => (
         <div key={entry.name} className="flex items-center justify-between gap-4 text-xs">
-          <span className="flex items-center gap-1.5 text-white/80">
+          <span className="flex items-center gap-1.5 text-[#929B9D]">
             <span
               className="h-2 w-2 rounded-full"
               style={{ backgroundColor: entry.color }}
             />
             {entry.name === "portfolio" ? "FinPilot" : "S&P 500"}
           </span>
-          <span className="font-mono font-semibold text-white">
+          <span className="font-mono font-semibold text-[#F4F7F6]">
             ${entry.value.toLocaleString("en-US")}
           </span>
         </div>
@@ -95,24 +95,24 @@ export default function PortfolioAreaChart() {
   const pctGain = (((endVal - startVal) / startVal) * 100).toFixed(2);
 
   return (
-    <div className="spatial-glass rounded-[26px] p-5 flex flex-col justify-between h-full">
+    <div className="spatial-glass-soft rounded-2xl p-5 flex flex-col justify-between h-full">
       {/* Header + Timeframe Controls */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.16em] text-white/60 font-medium">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-[#929B9D] font-medium">
             Portfolio Trajectory
           </p>
           <div className="flex items-baseline gap-2.5 mt-1">
-            <span className="text-2xl font-bold font-mono text-white tracking-tight">
+            <span className="text-2xl font-bold font-mono text-[#F4F7F6] tracking-tight">
               ${endVal.toLocaleString("en-US")}
             </span>
-            <span className="text-xs font-mono font-semibold text-[#34d399] px-2 py-0.5 rounded-full bg-[#34d399]/18 border border-[#34d399]/30">
+            <span className="text-xs font-mono font-semibold text-[#20DDA0] px-2 py-0.5 rounded-full bg-[#20DDA0]/15 border border-[#20DDA0]/30">
               +{pctGain}% ({range})
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-white/10">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0B0D0F] border border-[rgba(244,247,246,0.08)]">
           {(["1W", "1M", "3M", "YTD"] as Timeframe[]).map((tf) => {
             const active = range === tf;
             return (
@@ -120,10 +120,10 @@ export default function PortfolioAreaChart() {
                 key={tf}
                 type="button"
                 onClick={() => setRange(tf)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-medium transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium transition-colors ${
                   active
-                    ? "bg-white/15 text-white shadow-sm"
-                    : "text-white/55 hover:text-white"
+                    ? "bg-[#191F22] text-[#20DDA0]"
+                    : "text-[#929B9D] hover:text-[#F4F7F6]"
                 }`}
               >
                 {tf}
@@ -139,30 +139,30 @@ export default function PortfolioAreaChart() {
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
               <defs>
-                <linearGradient id="spatialEmeraldFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#34d399" stopOpacity={0.34} />
-                  <stop offset="100%" stopColor="#34d399" stopOpacity={0.0} />
+                <linearGradient id="terminalEmeraldFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#20DDA0" stopOpacity={0.28} />
+                  <stop offset="100%" stopColor="#20DDA0" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(244,247,246,0.06)" vertical={false} />
               <XAxis
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fill: "rgba(255,255,255,0.55)", fontSize: 11, fontFamily: "IBM Plex Mono" }}
+                tick={{ fill: "#929B9D", fontSize: 11, fontFamily: "IBM Plex Mono" }}
               />
               <YAxis
                 domain={["auto", "auto"]}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(v) => `$${Math.round(v / 1000)}k`}
-                tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 10, fontFamily: "IBM Plex Mono" }}
+                tick={{ fill: "#929B9D", fontSize: 10, fontFamily: "IBM Plex Mono" }}
               />
               <Tooltip content={<GlassTooltip />} />
               <Area
                 type="monotone"
                 dataKey="benchmark"
-                stroke="#e8945a"
+                stroke="#35C9E8"
                 strokeWidth={1.6}
                 strokeDasharray="4 4"
                 fill="none"
@@ -170,30 +170,32 @@ export default function PortfolioAreaChart() {
               <Area
                 type="monotone"
                 dataKey="portfolio"
-                stroke="#34d399"
-                strokeWidth={2.4}
-                fill="url(#spatialEmeraldFill)"
+                stroke="#20DDA0"
+                strokeWidth={2.2}
+                fill="url(#terminalEmeraldFill)"
               />
             </AreaChart>
           </ResponsiveContainer>
         ) : (
-          <div className="h-full w-full rounded-2xl bg-white/5 animate-pulse" />
+          <div className="h-full w-full rounded-xl bg-[#0B0D0F]/60 animate-pulse" />
         )}
       </div>
 
       {/* Legend */}
-      <div className="flex items-center justify-between pt-3 mt-2 border-t border-white/15 text-[11px] text-white/65">
+      <div className="flex items-center justify-between pt-3 mt-2 border-t border-[rgba(244,247,246,0.08)] text-[11px] text-[#929B9D]">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#34d399]" />
+            <span className="h-2 w-2 rounded-full bg-[#20DDA0]" />
             FinPilot Simulated
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-0.5 w-3 bg-[#e8945a]" />
+            <span className="h-0.5 w-3 bg-[#35C9E8]" />
             S&amp;P 500 Benchmark
           </span>
         </div>
-        <span className="font-mono text-white/50">Alpha +{((endVal - data[data.length - 1].benchmark) / 1000).toFixed(1)}k</span>
+        <span className="font-mono text-[#F4F7F6]">
+          Alpha +{((endVal - data[data.length - 1].benchmark) / 1000).toFixed(1)}k
+        </span>
       </div>
     </div>
   );

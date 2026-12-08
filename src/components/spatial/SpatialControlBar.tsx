@@ -3,32 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
-import {
-  Sparkles,
-  CandlestickChart,
-  FileUp,
-  LayoutDashboard,
-  Radio,
-} from "lucide-react";
-
-type RouteContext = {
-  badge: string;
-  tone: "emerald" | "orange";
-  hint: string;
-};
-
-const ROUTE_CONTEXT: Record<string, RouteContext> = {
-  "/":          { badge: "Workspace Live",   tone: "emerald", hint: "Market Overview" },
-  "/research":  { badge: "Swarm Armed",      tone: "emerald", hint: "8-Agent Pipeline" },
-  "/trading":   { badge: "Simulated Mode",   tone: "orange",  hint: "Zero Real Risk" },
-  "/documents": { badge: "RAG Vector Ready", tone: "emerald", hint: "PDF Knowledge Base" },
-};
+import { Play, CandlestickChart, Activity } from "lucide-react";
 
 export default function SpatialControlBar() {
   const pathname = usePathname();
   const [clock, setClock] = useState("--:--");
-  const context = ROUTE_CONTEXT[pathname] ?? ROUTE_CONTEXT["/"];
 
   useEffect(() => {
     const updateClock = () => {
@@ -46,102 +25,67 @@ export default function SpatialControlBar() {
     return () => clearInterval(id);
   }, []);
 
-  const quickActions = [
-    {
-      href: "/",
-      label: "Overview",
-      icon: LayoutDashboard,
-      accent: "hover:bg-white/15 text-white/80 hover:text-white",
-    },
-    {
-      href: "/research",
-      label: "Run Swarm",
-      icon: Sparkles,
-      accent:
-        "bg-[#34d399]/20 border border-[#34d399]/35 text-[#6ee7b7] hover:bg-[#34d399]/30",
-    },
-    {
-      href: "/trading",
-      label: "Paper Trade",
-      icon: CandlestickChart,
-      accent:
-        "bg-[#e8945a]/20 border border-[#e8945a]/35 text-[#f6b88e] hover:bg-[#e8945a]/30",
-    },
-    {
-      href: "/documents",
-      label: "Upload PDF",
-      icon: FileUp,
-      accent: "hover:bg-white/15 text-white/80 hover:text-white",
-    },
-  ];
+  const isResearch = pathname === "/research";
+  const isTrading = pathname === "/trading";
 
   return (
-    <motion.div
-      initial={{ y: 28, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.45, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl pointer-events-none"
+    <footer
+      aria-label="Execution Dock"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[1440px]"
     >
-      <div className="pointer-events-auto spatial-glass-elevated rounded-full px-3 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Left: Contextual Route Status Pill */}
-        <div className="hidden md:flex items-center gap-2.5 pl-2 shrink-0">
-          <Radio
-            className={`h-3.5 w-3.5 ${
-              context.tone === "emerald" ? "text-[#34d399]" : "text-[#e8945a]"
-            } animate-pulse`}
-          />
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={pathname}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.18 }}
-              className="flex items-center gap-2"
-            >
-              <span
-                className={`text-[11px] font-semibold tracking-wide ${
-                  context.tone === "emerald" ? "text-[#6ee7b7]" : "text-[#f6b88e]"
-                }`}
-              >
-                {context.badge}
-              </span>
-              <span className="text-[11px] text-white/45">·</span>
-              <span className="text-[11px] text-white/65">{context.hint}</span>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        {/* Center: Contextual Quick Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-1 justify-center md:justify-center overflow-x-auto">
-          {quickActions.map((action) => {
-            const Icon = action.icon;
-            const isCurrent = pathname === action.href;
-            return (
-              <Link
-                key={action.href}
-                href={action.href}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all duration-200 ${
-                  action.accent
-                } ${isCurrent ? "ring-1 ring-white/40 scale-[1.02]" : ""}`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{action.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Right: Market Pulse & Clock */}
-        <div className="flex items-center gap-2.5 pr-2 shrink-0 border-l border-white/15 pl-3">
-          <span className="hidden sm:inline text-[11px] font-mono text-[#34d399]">
-            NDX +0.78%
+      <div className="spatial-glass-elevated rounded-2xl px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-2 sm:gap-4">
+        {/* LEFT: Swarm Connection Status & Active Agents */}
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-[#F4F7F6]">
+            <span className="h-2 w-2 rounded-full bg-[#20DDA0] shrink-0" />
+            <span className="hidden sm:inline">Swarm Connected</span>
+            <span className="sm:hidden">Swarm</span>
           </span>
-          <span className="text-xs font-mono font-medium text-white/90 tabular-nums">
-            {clock}
+          <span className="hidden md:inline text-[#929B9D]/40">|</span>
+          <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-mono text-[#929B9D]">
+            <Activity className="h-3.5 w-3.5 text-[#35C9E8]" />
+            8 Active Agents
+          </span>
+        </div>
+
+        {/* CENTER: Run Swarm & Paper Trade Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/research"
+            className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+              isResearch
+                ? "bg-[#20DDA0] text-[#071913]"
+                : "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/35 hover:bg-[#20DDA0]/25"
+            }`}
+          >
+            <Play className="h-3.5 w-3.5 shrink-0" />
+            <span>Run Swarm</span>
+          </Link>
+
+          <Link
+            href="/trading"
+            className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+              isTrading
+                ? "bg-[#35C9E8] text-[#06181E]"
+                : "bg-[#191F22] text-[#F4F7F6] border border-[rgba(244,247,246,0.12)] hover:border-[#35C9E8]/40 hover:text-[#35C9E8]"
+            }`}
+          >
+            <CandlestickChart className="h-3.5 w-3.5 shrink-0" />
+            <span>Paper Trade</span>
+          </Link>
+        </div>
+
+        {/* RIGHT: Market Indicator, Market % & Execution Clock */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#191F22] border border-[rgba(244,247,246,0.08)]">
+            <span className="text-[11px] font-medium text-[#929B9D]">NASDAQ</span>
+            <span className="text-[11px] font-mono font-semibold text-[#20DDA0]">+0.78%</span>
+          </div>
+          <span className="text-xs font-mono text-[#929B9D] tabular-nums hidden xs:inline sm:inline">
+            {clock} UTC
           </span>
         </div>
       </div>
-    </motion.div>
+    </footer>
   );
 }

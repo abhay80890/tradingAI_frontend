@@ -1,302 +1,418 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "motion/react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useEffect, useRef, useState } from "react";
 import {
   Search,
-  CheckCircle2,
   Loader2,
-  Circle,
-  AlertCircle,
   FileDown,
+  AlertTriangle,
   Sparkles,
-  Bot,
+  TrendingUp,
+  BarChart2,
+  Activity,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import ResearchSwarmPanel, {
+  SwarmAgentCard,
+} from "@/components/research/ResearchSwarmPanel";
+import ResearchTabsContent, {
+  ResearchResultData,
+  formatCurrencyCompact,
+  formatNumberCompact,
+} from "@/components/research/ResearchTabsContent";
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-type AgentStatus = "pending" | "running" | "complete" | "error";
-type Agent = { id: number; name: string; status: AgentStatus };
+type AgentError = { agent: string; error: string };
 
-// ─── Constants ───────────────────────────────────────────────────────────────
-const INITIAL_AGENTS: Agent[] = [
-  { id: 1, name: "Market Research Agent",    status: "pending" },
-  { id: 2, name: "Financial Analysis Agent", status: "pending" },
-  { id: 3, name: "Technical Analysis Agent", status: "pending" },
-  { id: 4, name: "News & Sentiment Agent",   status: "pending" },
-  { id: 5, name: "RAG Document Agent",       status: "pending" },
-  { id: 6, name: "Risk Analysis Agent",      status: "pending" },
-  { id: 7, name: "Portfolio Planning Agent", status: "pending" },
-  { id: 8, name: "Report Generation Agent",  status: "pending" },
+const EXCHANGE_MAP: Record<string, string> = {
+  CRM: "NYSE",
+  UBER: "NYSE",
+  PLTR: "NYSE",
+  SNOW: "NYSE",
+};
+
+const INITIAL_AGENTS: SwarmAgentCard[] = [
+  { id: 1, key: "market",    name: "Market Research",    description: "Live price, market cap, volume & valuation",      status: "waiting", progress: 0 },
+  { id: 2, key: "financial", name: "Financial Analysis", description: "Income statement, margins & balance sheet",       status: "waiting", progress: 0 },
+  { id: 3, key: "technical", name: "Technical Analysis", description: "RSI-14, SMA-20/50, MACD & trend signals",         status: "waiting", progress: 0 },
+  { id: 4, key: "news",      name: "News & Sentiment",   description: "Live headlines & aggregate sentiment scoring",    status: "waiting", progress: 0 },
+  { id: 5, key: "rag",       name: "RAG Document",       description: "Vector search across internal filings",           status: "waiting", progress: 0 },
+  { id: 6, key: "risk",      name: "Risk Analysis",      description: "Volatility assessment & 1–10 risk scoring",       status: "waiting", progress: 0 },
+  { id: 7, key: "portfolio", name: "Portfolio Planning", description: "Strategy call, confidence & allocation sizing",   status: "waiting", progress: 0 },
+  { id: 8, key: "report",    name: "Report Generation",  description: "Institutional Markdown & PDF synthesis",          status: "waiting", progress: 0 },
 ];
 
-const STATUS_ICON: Record<AgentStatus, React.ReactNode> = {
-  complete: <CheckCircle2 className="h-5 w-5 text-[#34d399]" />,
-  running:  <Loader2     className="h-5 w-5 animate-spin text-[#e8945a]" />,
-  error:    <AlertCircle className="h-5 w-5 text-[#f87171]" />,
-  pending:  <Circle      className="h-5 w-5 text-white/30" />,
-};
+const RESEARCH_TABS = [
+  { value: "summary",   label: "AI Summary" },
+  { value: "financials",label: "Financials" },
+  { value: "technical", label: "Technical Analysis" },
+  { value: "news",      label: "News & Sentiment" },
+  { value: "risk",      label: "Risk Analysis" },
+  { value: "documents", label: "Documents" },
+  { value: "report",    label: "Final Investment Report" },
+];
 
-const STATUS_LABEL: Record<AgentStatus, string> = {
-  complete: "Completed",
-  running:  "Analyzing data...",
-  error:    "Failed",
-  pending:  "Waiting...",
-};
-
-// ─── Component ───────────────────────────────────────────────────────────────
 export default function ResearchWorkspace() {
-  const [symbol,       setSymbol]       = useState("MSFT");
+  const [symbol, setSymbol]             = useState("MSFT");
   const [isGenerating, setIsGenerating] = useState(false);
-  const [finalReport,  setFinalReport]  = useState<string | null>(null);
-  const [pdfUrl,       setPdfUrl]       = useState<string | null>(null);
-  const [timeline,     setTimeline]     = useState<Agent[]>(INITIAL_AGENTS);
+  const [resultData, setResultData]     = useState<ResearchResultData | null>(null);
+  const [pdfUrl, setPdfUrl]             = useState<string | null>(null);
+  const [swarmWarnings, setSwarmWarnings] = useState<AgentError[]>([]);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [agents, setAgents]             = useState<SwarmAgentCard[]>(INITIAL_AGENTS);
+  const [activeTab, setActiveTab]       = useState("summary");
+  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const setAllStatus = (status: AgentStatus) =>
-    setTimeline((prev) => prev.map((t) => ({ ...t, status })));
+  const stopProgressTimer = () => {
+    if (progressTimerRef.current) {
+      clearInterval(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+  };
 
-  const handleAnalyze = async (e?: React.FormEvent) => {
+  useEffect(() => {
+    return () => stopProgressTimer();
+  }, []);
+
+  const cleanTicker = symbol.trim().toUpperCase() || "MSFT";
+  const exchange = EXCHANGE_MAP[cleanTicker] || "NASDAQ";
+  const chartSymbol = `${exchange}:${cleanTicker}`;
+
+  const market = resultData?.market_data;
+  const changeStr = market?.change_percent || "—";
+  const isNegative = changeStr.trim().startsWith("-");
+
+  const handleAnalyze = async (e?: React.FormEvent, overrideSymbol?: string) => {
     e?.preventDefault();
-    if (!symbol.trim()) return;
+    const targetTicker = (overrideSymbol ?? symbol).trim().toUpperCase();
+    if (!targetTicker || isGenerating) return;
+    if (overrideSymbol) setSymbol(targetTicker);
+
+    stopProgressTimer();
     setIsGenerating(true);
-    setFinalReport(null);
+    setResultData(null);
     setPdfUrl(null);
-    setAllStatus("running");
+    setSwarmWarnings([]);
+    setRequestError(null);
+
+    let stepIndex = 0;
+    setAgents(
+      INITIAL_AGENTS.map((a, idx) => ({
+        ...a,
+        status: idx === 0 ? "running" : "waiting",
+        progress: idx === 0 ? 45 : 0,
+        note: undefined,
+      }))
+    );
+
+    // Smoothly advance visual pipeline stages while sequential LangGraph swarm runs
+    progressTimerRef.current = setInterval(() => {
+      stepIndex = Math.min(stepIndex + 1, INITIAL_AGENTS.length - 1);
+      setAgents((prev) =>
+        prev.map((agent, idx) => {
+          if (idx < stepIndex) return { ...agent, status: "completed", progress: 100 };
+          if (idx === stepIndex) return { ...agent, status: "running", progress: 65 };
+          return { ...agent, status: "waiting", progress: 0 };
+        })
+      );
+    }, 14000);
 
     try {
-      const res = await fetch("/api/backend/v1/run-agents", {
+      const res = await fetch("/api/run-agents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ symbol }),
+        body: JSON.stringify({ symbol: targetTicker }),
       });
-      const data = await res.json();
 
-      if (data.status === "success") {
-        setFinalReport(data.data.final_report);
-        if (data.data.pdf_url) {
+      const rawText = await res.text();
+      let json: {
+        status?: string;
+        message?: string;
+        data?: ResearchResultData & { errors?: AgentError[] };
+      };
+
+      try {
+        json = JSON.parse(rawText);
+      } catch {
+        stopProgressTimer();
+        setRequestError(rawText || `Server returned HTTP ${res.status}.`);
+        setAgents((prev) =>
+          prev.map((a) => ({ ...a, status: "failed", progress: 100 }))
+        );
+        return;
+      }
+
+      stopProgressTimer();
+      const payload = json.data;
+      const errs = payload?.errors ?? [];
+      setSwarmWarnings(errs);
+
+      if (res.ok && json.status === "success" && payload) {
+        setResultData(payload);
+
+        if (payload.pdf_url) {
           setPdfUrl(
-            data.data.pdf_url.startsWith("http")
-              ? data.data.pdf_url
-              : `/api/backend${data.data.pdf_url.replace("/api", "")}`
+            payload.pdf_url.startsWith("http")
+              ? payload.pdf_url
+              : `/api/backend${payload.pdf_url.replace("/api", "")}`
           );
         }
-        setAllStatus("complete");
+
+        // Reconcile every card status against actual backend state + errors
+        const errMap = new Map<string, string>();
+        for (const err of errs) {
+          errMap.set(err.agent.toLowerCase(), err.error);
+        }
+
+        const fieldChecks: Record<string, boolean> = {
+          market: Boolean(payload.market_data),
+          financial: Boolean(payload.financial_metrics),
+          technical: Boolean(payload.technical_signals),
+          news: Boolean(payload.news_sentiment),
+          rag: !errMap.has("rag document"),
+          risk: Boolean(payload.risk_score),
+          portfolio: Boolean(payload.portfolio_plan),
+          report: Boolean(payload.final_report),
+        };
+
+        setAgents(
+          INITIAL_AGENTS.map((a) => {
+            const matchedErr = Array.from(errMap.entries()).find(([name]) =>
+              name.includes(a.name.toLowerCase().split(" ")[0])
+            )?.[1];
+            const succeeded = fieldChecks[a.key] && !matchedErr;
+            return {
+              ...a,
+              status: succeeded ? "completed" : "failed",
+              progress: 100,
+              note: matchedErr,
+            };
+          })
+        );
+
+        if (payload.final_report) {
+          setActiveTab("report");
+        }
       } else {
-        setAllStatus("error");
-        setFinalReport("An error occurred during report generation.");
+        setRequestError(json.message || "An error occurred during swarm execution.");
+        setAgents((prev) =>
+          prev.map((a) => ({ ...a, status: "failed", progress: 100 }))
+        );
       }
     } catch (err) {
       console.error(err);
-      setAllStatus("error");
-      setFinalReport("Failed to connect to the backend server. Is FastAPI running on port 8000?");
+      stopProgressTimer();
+      setRequestError("Failed to connect to the backend server. Ensure FastAPI is running on port 8000.");
+      setAgents((prev) =>
+        prev.map((a) => ({ ...a, status: "failed", progress: 100 }))
+      );
     } finally {
+      stopProgressTimer();
       setIsGenerating(false);
     }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="space-y-4 pb-8"
-    >
-      {/* Floating Header & Swarm Trigger */}
-      <div className="spatial-glass rounded-[28px] p-5 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 border border-white/20 text-[11px] font-medium text-[#6ee7b7] mb-2">
-            <Sparkles className="h-3 w-3" />
-            LangGraph Multi-Agent Swarm
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            AI Research Workspace
-          </h2>
-          <p className="text-xs sm:text-sm text-white/65 mt-0.5">
-            Dispatch 8 specialized agents to generate institutional-grade stock briefings.
-          </p>
-        </div>
-
-        <form onSubmit={handleAnalyze} className="flex w-full md:w-auto gap-2">
-          <input
-            type="text"
-            placeholder="Ticker (e.g. AAPL)"
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-            disabled={isGenerating}
-            className="w-full md:w-56 rounded-2xl bg-black/30 border border-white/15 px-4 py-2.5 text-sm font-mono text-white placeholder:text-white/40 focus:outline-none focus:border-[#34d399]"
-          />
-          <button
-            type="submit"
-            disabled={isGenerating}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-sm font-semibold bg-[#34d399] hover:bg-[#6ee7b7] text-[#0f241c] transition-colors disabled:opacity-60 shrink-0 shadow-[0_8px_24px_rgba(52,211,153,0.25)]"
-          >
-            {isGenerating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Search className="h-4 w-4" />
-            )}
-            Analyze
-          </button>
-        </form>
-      </div>
-
-      {/* Main Content Split */}
-      <div className="grid gap-4 lg:grid-cols-12 items-start">
-        {/* Report Panel — 8 cols */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Analyzed Entity Pill Header */}
-          <div className="spatial-glass-soft rounded-[24px] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-white/55">Analyzed Entity</p>
-              <h1 className="text-2xl font-bold font-mono text-white">{symbol || "---"}</h1>
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+      {/* ─── CENTER RESEARCH WORKSPACE ──────────────────────────────────── */}
+      <section className="min-w-0 space-y-5">
+        {/* 1. Stock Search & Analysis Header */}
+        <div className="spatial-glass rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-[11px] font-medium text-[#20DDA0] mb-2">
+              <Sparkles className="h-3 w-3" />
+              Institutional AI Equity Research
             </div>
-            <div className="flex items-center gap-3">
-              {pdfUrl && (
-                <a
-                  href={pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#34d399]/25 hover:bg-[#34d399]/35 text-[#6ee7b7] border border-[#34d399]/40 transition-colors"
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#F4F7F6]">
+              AI Research Terminal
+            </h1>
+            <p className="text-xs text-[#929B9D] mt-0.5">
+              Search any equity ticker to trigger multi-agent fundamental, technical, sentiment, and risk synthesis.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-1.5">
+              {["MSFT", "AAPL", "NVDA", "TSLA"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() => handleAnalyze(undefined, preset)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono transition-colors ${
+                    cleanTicker === preset
+                      ? "bg-[#191F22] text-[#20DDA0] border border-[#20DDA0]/35"
+                      : "bg-[#191F22]/70 text-[#929B9D] border border-[rgba(244,247,246,0.08)] hover:text-[#F4F7F6]"
+                  }`}
                 >
-                  <FileDown className="h-4 w-4" />
-                  Download PDF Report
-                </a>
-              )}
-              {isGenerating ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e8945a]/20 border border-[#e8945a]/35 text-xs font-medium text-[#f6b88e]">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Synthesizing
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#34d399]/18 border border-[#34d399]/30 text-xs font-medium text-[#6ee7b7]">
-                  AI Generated
-                </span>
-              )}
+                  {preset}
+                </button>
+              ))}
             </div>
-          </div>
 
-          {/* Spatial Tabs */}
-          <Tabs defaultValue="report" className="w-full">
-            <TabsList className="grid w-full grid-cols-3 rounded-2xl bg-black/25 border border-white/10 p-1 h-auto">
-              <TabsTrigger
-                value="report"
-                className="rounded-xl py-2 text-xs font-medium text-white/65 data-[state=active]:bg-white/12 data-[state=active]:text-white"
+            <form onSubmit={handleAnalyze} className="flex items-center gap-2">
+              <div className="relative flex-1 sm:w-44">
+                <Search className="h-3.5 w-3.5 text-[#929B9D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={symbol}
+                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                  disabled={isGenerating}
+                  placeholder="Ticker (e.g. MSFT)"
+                  aria-label="Stock ticker symbol"
+                  className="w-full rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.12)] pl-8 pr-3 py-2 text-xs font-mono text-[#F4F7F6] placeholder:text-[#929B9D]/60 focus:outline-none focus:border-[#20DDA0]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isGenerating || !symbol.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#20DDA0] hover:bg-[#3ee8b2] text-[#071913] transition-colors disabled:opacity-55 shrink-0"
               >
-                AI Summary Report
-              </TabsTrigger>
-              <TabsTrigger
-                value="financials"
-                className="rounded-xl py-2 text-xs font-medium text-white/65 data-[state=active]:bg-white/12 data-[state=active]:text-white"
-              >
-                Raw Financials
-              </TabsTrigger>
-              <TabsTrigger
-                value="news"
-                className="rounded-xl py-2 text-xs font-medium text-white/65 data-[state=active]:bg-white/12 data-[state=active]:text-white"
-              >
-                News &amp; Sentiment
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="report" className="mt-3">
-              <div className="spatial-glass rounded-[26px] p-5 sm:p-6">
-                <div className="mb-4 pb-3 border-b border-white/15">
-                  <h3 className="text-base font-semibold text-white">Final Investment Report</h3>
-                  <p className="text-xs text-white/55">Compiled by Agent #8 · Report Generation</p>
-                </div>
-
                 {isGenerating ? (
-                  <div className="space-y-4 py-4">
-                    <div className="flex items-center gap-3 text-xs text-[#f6b88e]">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Running multi-agent research pipeline for {symbol}...
-                    </div>
-                    <Skeleton className="h-6 w-2/3 bg-white/15 rounded-xl" />
-                    <Skeleton className="h-4 w-full bg-white/10 rounded-xl" />
-                    <Skeleton className="h-4 w-5/6 bg-white/10 rounded-xl" />
-                    <Skeleton className="h-24 w-full bg-white/10 rounded-2xl" />
-                  </div>
-                ) : finalReport ? (
-                  <div className="prose prose-invert max-w-none prose-headings:text-white prose-strong:text-[#6ee7b7] prose-p:text-white/85 prose-li:text-white/80">
-                    <ReactMarkdown>{finalReport}</ReactMarkdown>
-                  </div>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <div className="h-56 flex flex-col items-center justify-center text-center rounded-2xl border border-dashed border-white/20 bg-white/5 px-4">
-                    <Bot className="h-8 w-8 text-[#34d399] mb-2 opacity-80" />
-                    <p className="text-sm font-medium text-white/85">
-                      Enter a ticker symbol and click Analyze to launch the AI swarm.
-                    </p>
-                    <p className="text-xs text-white/50 mt-1">
-                      Example tickers: MSFT, AAPL, NVDA, TSLA
-                    </p>
-                  </div>
+                  <Search className="h-3.5 w-3.5" />
                 )}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="financials" className="mt-3">
-              <div className="spatial-glass-soft rounded-[26px] p-6">
-                <p className="text-sm text-white/70">Financial tables will render here after live swarm ingestion.</p>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="news" className="mt-3">
-              <div className="spatial-glass-soft rounded-[26px] p-6">
-                <p className="text-sm text-white/70">Recent news articles and sentiment scores will render here.</p>
-              </div>
-            </TabsContent>
-          </Tabs>
+                <span>Analyze</span>
+              </button>
+            </form>
+          </div>
         </div>
 
-        {/* Agent Timeline — 4 cols */}
-        <div className="lg:col-span-4">
-          <div className="spatial-glass rounded-[26px] p-5 sticky top-4">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/15">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Swarm Status</h3>
-                <p className="text-[11px] text-white/55">Live LangGraph Execution</p>
-              </div>
-              {isGenerating && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#e8945a]/20 border border-[#e8945a]/35 text-[11px] font-medium text-[#f6b88e]">
-                  Running
-                </span>
-              )}
+        {/* 2. Stock Overview & Market Metrics Bar */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="spatial-glass rounded-2xl p-4 col-span-2 md:col-span-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Security</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#191F22] text-[#35C9E8]">
+                {chartSymbol}
+              </span>
             </div>
+            <p className="text-base font-bold text-[#F4F7F6] truncate mt-1.5">
+              {market?.company_name || cleanTicker}
+            </p>
+            <p className="text-[11px] text-[#929B9D] truncate mt-0.5">
+              {market?.industry || "Awaiting live market discovery"}
+            </p>
+          </div>
 
-            <div className="space-y-1">
-              {timeline.map((agent, index) => (
-                <div key={agent.id} className="flex gap-3.5">
-                  <div className="flex flex-col items-center">
-                    <div className="h-7 w-7 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-                      {STATUS_ICON[agent.status]}
-                    </div>
-                    {index < timeline.length - 1 && (
-                      <div
-                        className={`w-0.5 flex-1 my-1 rounded-full ${
-                          agent.status === "complete" ? "bg-[#34d399]/60" : "bg-white/15"
-                        }`}
-                      />
-                    )}
-                  </div>
-                  <div className="pb-3.5 pt-0.5">
-                    <p
-                      className={`text-xs font-medium ${
-                        agent.status === "pending" ? "text-white/60" : "text-white"
-                      }`}
-                    >
-                      {agent.name}
-                    </p>
-                    <p className="text-[11px] text-white/50">{STATUS_LABEL[agent.status]}</p>
-                  </div>
-                </div>
+          <div className="spatial-glass rounded-2xl p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Current Price</span>
+              <TrendingUp className="h-3.5 w-3.5 text-[#20DDA0]" />
+            </div>
+            <p className="text-xl font-bold font-mono text-[#F4F7F6] mt-1.5">
+              {market?.current_price ? `$${market.current_price.toFixed(2)}` : "—"}
+            </p>
+            <p
+              className={`text-xs font-mono font-medium mt-0.5 ${
+                changeStr === "—"
+                  ? "text-[#929B9D]"
+                  : isNegative
+                  ? "text-[#F06464]"
+                  : "text-[#20DDA0]"
+              }`}
+            >
+              {changeStr} Today
+            </p>
+          </div>
+
+          <div className="spatial-glass rounded-2xl p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Market Cap</span>
+              <BarChart2 className="h-3.5 w-3.5 text-[#35C9E8]" />
+            </div>
+            <p className="text-xl font-bold font-mono text-[#F4F7F6] mt-1.5">
+              {formatCurrencyCompact(market?.market_cap)}
+            </p>
+            <p className="text-[11px] text-[#929B9D] font-mono mt-0.5">
+              P/E: {market?.pe_ratio ? market.pe_ratio.toFixed(2) : "—"}
+            </p>
+          </div>
+
+          <div className="spatial-glass rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Volume</span>
+                <Activity className="h-3.5 w-3.5 text-[#20DDA0]" />
+              </div>
+              <p className="text-xl font-bold font-mono text-[#F4F7F6] mt-1.5">
+                {formatNumberCompact(market?.volume)}
+              </p>
+            </div>
+            {pdfUrl ? (
+              <a
+                href={pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#20DDA0] hover:underline mt-1"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                Download PDF
+              </a>
+            ) : (
+              <p className="text-[11px] text-[#929B9D] mt-0.5">Daily Shares</p>
+            )}
+          </div>
+        </div>
+
+        {/* Fatal / Non-fatal Alert States */}
+        {requestError && (
+          <div className="rounded-2xl bg-[#F06464]/12 border border-[#F06464]/35 px-4 py-3 flex items-start gap-2.5 text-xs text-[#F4F7F6]">
+            <AlertTriangle className="h-4 w-4 text-[#F06464] shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-[#F06464]">Execution Error</p>
+              <p className="text-[#929B9D] mt-0.5">{requestError}</p>
+            </div>
+          </div>
+        )}
+
+        {swarmWarnings.length > 0 && !requestError && (
+          <div className="rounded-2xl bg-[#191F22] border border-[rgba(244,247,246,0.1)] px-4 py-3 flex items-start gap-2.5 text-xs">
+            <AlertTriangle className="h-4 w-4 text-[#35C9E8] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-semibold text-[#F4F7F6]">
+                Pipeline Notice ({swarmWarnings.length})
+              </p>
+              {swarmWarnings.map((w, idx) => (
+                <p key={idx} className="text-[#929B9D]">
+                  <span className="text-[#F4F7F6] font-medium">{w.agent}:</span> {w.error}
+                </p>
               ))}
             </div>
           </div>
-        </div>
-      </div>
-    </motion.div>
+        )}
+
+        {/* 3. Horizontally Scrollable 7-Tab Research Workspace */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="w-full flex items-center justify-start gap-1.5 overflow-x-auto no-scrollbar rounded-2xl bg-[#121619] border border-[rgba(244,247,246,0.09)] p-1.5 h-auto">
+            {RESEARCH_TABS.map((tab) => (
+              <TabsTrigger
+                key={tab.value}
+                value={tab.value}
+                className="shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-medium text-[#929B9D] transition-colors hover:text-[#F4F7F6] data-[state=active]:bg-[#191F22] data-[state=active]:text-[#20DDA0] data-[state=active]:border data-[state=active]:border-[#20DDA0]/30"
+              >
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <ResearchTabsContent
+            symbol={cleanTicker}
+            chartSymbol={chartSymbol}
+            isGenerating={isGenerating}
+            data={resultData}
+            pdfUrl={pdfUrl}
+          />
+        </Tabs>
+      </section>
+
+      {/* ─── RIGHT PANEL: LIVE LANGGRAPH SWARM STATUS (360px desktop) ──── */}
+      <ResearchSwarmPanel
+        agents={agents}
+        isGenerating={isGenerating}
+        symbol={cleanTicker}
+      />
+    </div>
   );
 }

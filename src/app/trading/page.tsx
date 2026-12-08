@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CheckCircle2, CandlestickChart } from "lucide-react";
 import PortfolioAreaChart from "@/components/spatial/PortfolioAreaChart";
@@ -76,26 +75,23 @@ export default function PaperTrading() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-      className="space-y-4 pb-8"
-    >
+    <div className="space-y-5">
       {/* Header & Simulation Notice */}
-      <div className="spatial-glass rounded-[28px] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="spatial-glass rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e8945a]/18 border border-[#e8945a]/35 text-[11px] font-medium text-[#f6b88e] mb-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-[11px] font-medium text-[#35C9E8] mb-2">
             <CandlestickChart className="h-3 w-3" />
             Paper Execution Desk
           </div>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">Paper Trading</h2>
-          <p className="text-xs sm:text-sm text-white/65 mt-0.5">
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7F6]">
+            Paper Trading
+          </h2>
+          <p className="text-xs sm:text-sm text-[#929B9D] mt-0.5">
             Execute simulated trades and monitor strategy allocation in real time.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#e8945a]/16 border border-[#e8945a]/35 text-[#f6b88e] shrink-0">
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#191F22] border border-[#35C9E8]/30 text-[#35C9E8] shrink-0">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <p className="text-xs font-medium tracking-wide">
             SIMULATED TRADING ENVIRONMENT — NO REAL MONEY IS INVOLVED.
@@ -104,30 +100,30 @@ export default function PaperTrading() {
       </div>
 
       {/* Main Split: Order Ticket (4 cols) + Chart & Tables (8 cols) */}
-      <div className="grid gap-4 lg:grid-cols-12 items-start">
+      <div className="grid gap-5 lg:grid-cols-12 items-start">
         {/* Order Ticket */}
         <form
           onSubmit={handleSubmitOrder}
-          className="lg:col-span-4 spatial-glass rounded-[26px] p-5 space-y-4 sticky top-4"
+          className="lg:col-span-4 spatial-glass rounded-2xl p-5 space-y-4 lg:sticky lg:top-5"
         >
-          <div className="pb-3 border-b border-white/15">
-            <h3 className="text-base font-semibold text-white">Order Ticket</h3>
-            <p className="text-xs text-white/55">Submit a simulated market order.</p>
+          <div className="pb-3 border-b border-[rgba(244,247,246,0.08)]">
+            <h3 className="text-base font-semibold text-[#F4F7F6]">Order Ticket</h3>
+            <p className="text-xs text-[#929B9D]">Submit a simulated market order.</p>
           </div>
 
           {/* Buy / Sell Toggle */}
-          <div className="flex p-1 bg-black/25 border border-white/10 rounded-2xl">
+          <div className="flex p-1 bg-[#0B0D0F] border border-[rgba(244,247,246,0.08)] rounded-xl">
             {(["BUY", "SELL"] as OrderType[]).map((type) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => setOrderType(type)}
-                className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all ${
+                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${
                   orderType === type
                     ? type === "BUY"
-                      ? "bg-[#34d399] text-[#0f241c] shadow-sm"
-                      : "bg-[#e8945a] text-[#22150c] shadow-sm"
-                    : "text-white/65 hover:text-white"
+                      ? "bg-[#20DDA0] text-[#071913]"
+                      : "bg-[#F06464] text-[#F4F7F6]"
+                    : "text-[#929B9D] hover:text-[#F4F7F6]"
                 }`}
               >
                 {type === "BUY" ? "Buy" : "Sell"}
@@ -153,31 +149,31 @@ export default function PaperTrading() {
             },
           ].map((field) => (
             <div key={field.label} className="space-y-1.5">
-              <label className="text-xs font-medium text-white/75">{field.label}</label>
+              <label className="text-xs font-medium text-[#929B9D]">{field.label}</label>
               <input
                 type={field.type}
                 min={field.type === "number" ? 1 : undefined}
                 placeholder={field.placeholder}
                 value={field.value}
                 onChange={(e) => field.onChange(e.target.value)}
-                className="w-full rounded-2xl bg-black/30 border border-white/15 px-4 py-2.5 text-sm font-mono text-white placeholder:text-white/40 focus:outline-none focus:border-[#34d399]"
+                className="w-full rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.12)] px-4 py-2.5 text-sm font-mono text-[#F4F7F6] placeholder:text-[#929B9D]/60 focus:outline-none focus:border-[#20DDA0]"
               />
             </div>
           ))}
 
           {/* Estimated Cost */}
-          <div className="pt-3 border-t border-white/15 flex justify-between items-center">
-            <span className="text-xs text-white/60">Estimated Value</span>
-            <span className="text-lg font-bold font-mono text-white">${estimatedValue}</span>
+          <div className="pt-3 border-t border-[rgba(244,247,246,0.08)] flex justify-between items-center">
+            <span className="text-xs text-[#929B9D]">Estimated Value</span>
+            <span className="text-lg font-bold font-mono text-[#F4F7F6]">${estimatedValue}</span>
           </div>
 
           <button
             type="submit"
             disabled={!symbol.trim() || qtyNum <= 0}
-            className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-semibold transition-all disabled:opacity-45 ${
+            className={`w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-colors disabled:opacity-45 ${
               orderType === "BUY"
-                ? "bg-[#34d399] hover:bg-[#6ee7b7] text-[#0f241c]"
-                : "bg-[#e8945a] hover:bg-[#f6b88e] text-[#22150c]"
+                ? "bg-[#20DDA0] hover:bg-[#3ee8b2] text-[#071913]"
+                : "bg-[#F06464] hover:bg-[#f57c7c] text-[#F4F7F6]"
             }`}
           >
             {orderType === "BUY" ? (
@@ -188,53 +184,46 @@ export default function PaperTrading() {
             Submit {orderType} Order
           </button>
 
-          <AnimatePresence>
-            {orderFeedback && (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="flex items-center gap-2 px-3 py-2.5 rounded-2xl bg-[#34d399]/18 border border-[#34d399]/35 text-xs text-[#6ee7b7]"
-              >
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>{orderFeedback}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {orderFeedback && (
+            <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#20DDA0]/15 border border-[#20DDA0]/30 text-xs text-[#20DDA0]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{orderFeedback}</span>
+            </div>
+          )}
         </form>
 
         {/* Right Column: Recharts + Holdings + History */}
-        <div className="lg:col-span-8 space-y-4">
+        <div className="lg:col-span-8 space-y-5">
           <PortfolioAreaChart />
 
           {/* Current Holdings */}
-          <div className="spatial-glass-soft rounded-[26px] p-5 overflow-x-auto">
+          <div id="holdings" className="spatial-glass rounded-2xl p-5 overflow-x-auto scroll-mt-6">
             <div className="mb-3">
-              <h3 className="text-base font-semibold text-white">Current Holdings</h3>
-              <p className="text-xs text-white/55">Your simulated portfolio positions.</p>
+              <h3 className="text-base font-semibold text-[#F4F7F6]">Current Holdings</h3>
+              <p className="text-xs text-[#929B9D]">Your simulated portfolio positions.</p>
             </div>
             <Table>
               <TableHeader>
-                <TableRow className="border-white/15 hover:bg-transparent">
-                  <TableHead className="text-white/60">Symbol</TableHead>
-                  <TableHead className="text-right text-white/60">Shares</TableHead>
-                  <TableHead className="text-right text-white/60">Avg Price</TableHead>
-                  <TableHead className="text-right text-white/60">Current</TableHead>
-                  <TableHead className="text-right text-white/60">Total Value</TableHead>
-                  <TableHead className="text-right text-white/60">Total P&amp;L</TableHead>
+                <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
+                  <TableHead className="text-[#929B9D]">Symbol</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Shares</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Avg Price</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Current</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Total Value</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Total P&amp;L</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {INITIAL_HOLDINGS.map((pos) => (
-                  <TableRow key={pos.symbol} className="border-white/10 hover:bg-white/8">
-                    <TableCell className="font-mono font-bold text-white">{pos.symbol}</TableCell>
-                    <TableCell className="text-right font-mono text-white/85">{pos.shares}</TableCell>
-                    <TableCell className="text-right font-mono text-white/75">${pos.avgPrice.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-mono text-white/85">${pos.currentPrice.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-white">${pos.totalValue.toFixed(2)}</TableCell>
+                  <TableRow key={pos.symbol} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
+                    <TableCell className="font-mono font-bold text-[#F4F7F6]">{pos.symbol}</TableCell>
+                    <TableCell className="text-right font-mono text-[#F4F7F6]/85">{pos.shares}</TableCell>
+                    <TableCell className="text-right font-mono text-[#929B9D]">${pos.avgPrice.toFixed(2)}</TableCell>
+                    <TableCell className="text-right font-mono text-[#F4F7F6]/85">${pos.currentPrice.toFixed(2)}</TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${pos.totalValue.toFixed(2)}</TableCell>
                     <TableCell
                       className={`text-right font-mono font-semibold ${
-                        pos.pnl.startsWith("+") ? "text-[#6ee7b7]" : "text-[#fca5a5]"
+                        pos.pnl.startsWith("+") ? "text-[#20DDA0]" : "text-[#F06464]"
                       }`}
                     >
                       {pos.pnl} <span className="text-[11px] opacity-75">({pos.pnlPct})</span>
@@ -246,41 +235,41 @@ export default function PaperTrading() {
           </div>
 
           {/* Transaction History */}
-          <div className="spatial-glass rounded-[26px] p-5 overflow-x-auto">
+          <div className="spatial-glass rounded-2xl p-5 overflow-x-auto">
             <div className="mb-3">
-              <h3 className="text-base font-semibold text-white">Transaction History</h3>
-              <p className="text-xs text-white/55">Simulated execution ledger.</p>
+              <h3 className="text-base font-semibold text-[#F4F7F6]">Transaction History</h3>
+              <p className="text-xs text-[#929B9D]">Simulated execution ledger.</p>
             </div>
             <Table>
               <TableHeader>
-                <TableRow className="border-white/15 hover:bg-transparent">
-                  <TableHead className="text-white/60">Date</TableHead>
-                  <TableHead className="text-white/60">Action</TableHead>
-                  <TableHead className="text-white/60">Symbol</TableHead>
-                  <TableHead className="text-right text-white/60">Shares</TableHead>
-                  <TableHead className="text-right text-white/60">Price</TableHead>
-                  <TableHead className="text-right text-white/60">Total</TableHead>
+                <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
+                  <TableHead className="text-[#929B9D]">Date</TableHead>
+                  <TableHead className="text-[#929B9D]">Action</TableHead>
+                  <TableHead className="text-[#929B9D]">Symbol</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Shares</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Price</TableHead>
+                  <TableHead className="text-right text-[#929B9D]">Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {transactions.map((txn) => (
-                  <TableRow key={txn.id} className="border-white/10 hover:bg-white/8">
-                    <TableCell className="text-xs font-mono text-white/60">{txn.date}</TableCell>
+                  <TableRow key={txn.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
+                    <TableCell className="text-xs font-mono text-[#929B9D]">{txn.date}</TableCell>
                     <TableCell>
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
                           txn.type === "BUY"
-                            ? "bg-[#34d399]/20 text-[#6ee7b7] border border-[#34d399]/35"
-                            : "bg-[#e8945a]/20 text-[#f6b88e] border border-[#e8945a]/35"
+                            ? "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/30"
+                            : "bg-[#F06464]/15 text-[#F06464] border border-[#F06464]/30"
                         }`}
                       >
                         {txn.type}
                       </span>
                     </TableCell>
-                    <TableCell className="font-mono font-semibold text-white">{txn.symbol}</TableCell>
-                    <TableCell className="text-right font-mono text-white/85">{txn.shares}</TableCell>
-                    <TableCell className="text-right font-mono text-white/75">${txn.price.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-white">${txn.total.toFixed(2)}</TableCell>
+                    <TableCell className="font-mono font-semibold text-[#F4F7F6]">{txn.symbol}</TableCell>
+                    <TableCell className="text-right font-mono text-[#F4F7F6]/85">{txn.shares}</TableCell>
+                    <TableCell className="text-right font-mono text-[#929B9D]">${txn.price.toFixed(2)}</TableCell>
+                    <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${txn.total.toFixed(2)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -288,6 +277,6 @@ export default function PaperTrading() {
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

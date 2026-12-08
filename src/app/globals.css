@@ -6,8 +6,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ═══════════════════════════════════════════════════════════════
-   SPATIAL GLASSMORPHISM OS — FinPilot AI Design System
-   Warm Neutral Canvas · Frosted Glass · Soft Emerald · Muted Orange
+   FINPILOT AI — INSTITUTIONAL SPATIAL TERMINAL DESIGN SYSTEM
+   Background #0B0D0F · Cards #121619 · Surface #191F22
+   Emerald #20DDA0 · Cyan #35C9E8 · Text #F4F7F6 / #929B9D
    ═══════════════════════════════════════════════════════════════ */
 
 @theme {
@@ -16,75 +17,73 @@
 }
 
 :root {
-  --background: #0c0c0f;
-  --foreground: #f4f4f2;
-  --card: rgba(18, 18, 22, 0.72);
-  --card-foreground: #f4f4f2;
-  --popover: rgba(20, 20, 24, 0.94);
-  --popover-foreground: #f4f4f2;
-  --primary: #34d399;
-  --primary-foreground: #0d2119;
-  --secondary: rgba(255, 255, 255, 0.06);
-  --secondary-foreground: #f4f4f2;
-  --muted: rgba(255, 255, 255, 0.04);
-  --muted-foreground: rgba(244, 244, 242, 0.62);
-  --accent: rgba(255, 255, 255, 0.09);
-  --accent-foreground: #f4f4f2;
-  --destructive: #f87171;
-  --destructive-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.11);
-  --input: rgba(255, 255, 255, 0.10);
-  --ring: #34d399;
-  --chart-1: #34d399;
-  --chart-2: #e8945a;
-  --chart-3: #f87171;
-  --chart-4: #a8a29e;
-  --chart-5: #6ee7b7;
-  --radius: 1.25rem;
-  --sidebar: rgba(18, 18, 22, 0.72);
-  --sidebar-foreground: #f4f4f2;
-  --sidebar-primary: #34d399;
-  --sidebar-primary-foreground: #0d2119;
-  --sidebar-accent: rgba(255, 255, 255, 0.10);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.10);
-  --sidebar-ring: #34d399;
+  --background: #0B0D0F;
+  --foreground: #F4F7F6;
+  --card: #121619;
+  --card-foreground: #F4F7F6;
+  --popover: #121619;
+  --popover-foreground: #F4F7F6;
+  --primary: #20DDA0;
+  --primary-foreground: #071913;
+  --secondary: #191F22;
+  --secondary-foreground: #F4F7F6;
+  --muted: #191F22;
+  --muted-foreground: #929B9D;
+  --accent: #191F22;
+  --accent-foreground: #F4F7F6;
+  --destructive: #F06464;
+  --destructive-foreground: #F4F7F6;
+  --border: rgba(244, 247, 246, 0.09);
+  --input: rgba(244, 247, 246, 0.11);
+  --ring: #20DDA0;
+  --chart-1: #20DDA0;
+  --chart-2: #35C9E8;
+  --chart-3: #F06464;
+  --chart-4: #929B9D;
+  --chart-5: #6EE7B7;
+  --radius: 1rem;
+  --sidebar: #121619;
+  --sidebar-foreground: #F4F7F6;
+  --sidebar-primary: #20DDA0;
+  --sidebar-primary-foreground: #071913;
+  --sidebar-accent: #191F22;
+  --sidebar-accent-foreground: #F4F7F6;
+  --sidebar-border: rgba(244, 247, 246, 0.08);
+  --sidebar-ring: #20DDA0;
 
-  /* Spatial Design Tokens (Smoked Dark Glass) */
-  --spatial-bg: #0c0c0f;
-  --spatial-bg-mid: #161518;
-  --spatial-glass: rgba(18, 18, 22, 0.74);
-  --spatial-glass-soft: rgba(12, 12, 15, 0.62);
-  --spatial-glass-strong: rgba(24, 24, 29, 0.88);
-  --spatial-border: rgba(255, 255, 255, 0.11);
-  --spatial-border-soft: rgba(255, 255, 255, 0.08);
-  --spatial-emerald: #34d399;
-  --spatial-emerald-dim: rgba(52, 211, 153, 0.16);
-  --spatial-orange: #e8945a;
-  --spatial-orange-dim: rgba(232, 148, 90, 0.16);
-  --spatial-red: #f87171;
+  /* Institutional Fintech Tokens */
+  --term-bg: #0B0D0F;
+  --term-card: rgba(18, 22, 25, 0.84);
+  --term-surface: rgba(25, 31, 34, 0.78);
+  --term-elevated: rgba(18, 22, 25, 0.94);
+  --term-border: rgba(244, 247, 246, 0.09);
+  --term-border-soft: rgba(244, 247, 246, 0.06);
+  --term-emerald: #20DDA0;
+  --term-cyan: #35C9E8;
+  --term-text: #F4F7F6;
+  --term-muted: #929B9D;
 }
 
 .dark {
-  --background: #0c0c0f;
-  --foreground: #f4f4f2;
-  --card: rgba(18, 18, 22, 0.72);
-  --card-foreground: #f4f4f2;
-  --popover: rgba(20, 20, 24, 0.94);
-  --popover-foreground: #f4f4f2;
-  --primary: #34d399;
-  --primary-foreground: #0d2119;
-  --secondary: rgba(255, 255, 255, 0.06);
-  --secondary-foreground: #f4f4f2;
-  --muted: rgba(255, 255, 255, 0.04);
-  --muted-foreground: rgba(244, 244, 242, 0.62);
-  --accent: rgba(255, 255, 255, 0.09);
-  --accent-foreground: #f4f4f2;
-  --destructive: #f87171;
-  --destructive-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.11);
-  --input: rgba(255, 255, 255, 0.10);
-  --ring: #34d399;
+  --background: #0B0D0F;
+  --foreground: #F4F7F6;
+  --card: #121619;
+  --card-foreground: #F4F7F6;
+  --popover: #121619;
+  --popover-foreground: #F4F7F6;
+  --primary: #20DDA0;
+  --primary-foreground: #071913;
+  --secondary: #191F22;
+  --secondary-foreground: #F4F7F6;
+  --muted: #191F22;
+  --muted-foreground: #929B9D;
+  --accent: #191F22;
+  --accent-foreground: #F4F7F6;
+  --destructive: #F06464;
+  --destructive-foreground: #F4F7F6;
+  --border: rgba(244, 247, 246, 0.09);
+  --input: rgba(244, 247, 246, 0.11);
+  --ring: #20DDA0;
 }
 
 @theme inline {
@@ -112,10 +111,10 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 8px);
-  --radius-md: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {
@@ -123,9 +122,14 @@
     @apply border-border outline-ring/50;
   }
 
+  html,
   body {
-    background-color: var(--spatial-bg);
-    color: var(--foreground);
+    overflow-x: hidden;
+  }
+
+  body {
+    background-color: var(--term-bg);
+    color: var(--term-text);
     font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -133,64 +137,71 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   SPATIAL ATMOSPHERE & FROSTED GLASS SURFACES
+   INSTITUTIONAL GLASS SURFACES & UTILITIES
    ═══════════════════════════════════════════════════════════════ */
 
 .spatial-canvas {
-  background-color: #0c0c0f;
+  background-color: #0B0D0F;
   background-image:
-    radial-gradient(circle at 16% 18%, rgba(232, 148, 90, 0.07) 0%, transparent 42%),
-    radial-gradient(circle at 82% 20%, rgba(52, 211, 153, 0.06) 0%, transparent 44%),
-    radial-gradient(circle at 50% 88%, rgba(168, 162, 158, 0.05) 0%, transparent 50%),
-    linear-gradient(145deg, #161518 0%, #0c0c0f 52%, #08080a 100%);
+    radial-gradient(circle at 12% 14%, rgba(32, 221, 160, 0.05) 0%, transparent 40%),
+    radial-gradient(circle at 86% 18%, rgba(53, 201, 232, 0.04) 0%, transparent 42%),
+    linear-gradient(180deg, #0E1215 0%, #0B0D0F 60%, #090B0D 100%);
 }
 
 .spatial-glass,
 .glass {
-  background: var(--spatial-glass);
-  backdrop-filter: blur(24px) saturate(130%);
-  -webkit-backdrop-filter: blur(24px) saturate(130%);
-  border: 1px solid var(--spatial-border);
+  background: var(--term-card);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--term-border);
   box-shadow:
-    0 20px 50px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    0 12px 32px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(244, 247, 246, 0.05);
 }
 
 .spatial-glass-soft {
-  background: var(--spatial-glass-soft);
-  backdrop-filter: blur(18px) saturate(120%);
-  -webkit-backdrop-filter: blur(18px) saturate(120%);
-  border: 1px solid var(--spatial-border-soft);
+  background: var(--term-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--term-border-soft);
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    0 8px 24px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(244, 247, 246, 0.04);
 }
 
 .spatial-glass-elevated {
-  background: var(--spatial-glass-strong);
-  backdrop-filter: blur(28px) saturate(140%);
-  -webkit-backdrop-filter: blur(28px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--term-elevated);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(244, 247, 246, 0.13);
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(244, 247, 246, 0.08);
 }
 
 .spatial-hover {
-  transition: background-color 220ms ease, border-color 220ms ease, transform 220ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .spatial-hover:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.20);
+  background: rgba(32, 221, 160, 0.05);
+  border-color: rgba(32, 221, 160, 0.22);
 }
 
-/* Preserved compatibility helper for incremental migration */
 .gradient-border {
   position: relative;
 }
 
-/* Subtle spatial scrollbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle terminal scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -201,10 +212,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(146, 155, 157, 0.28);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(52, 211, 153, 0.65);
+  background: rgba(32, 221, 160, 0.6);
 }
