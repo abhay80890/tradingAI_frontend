@@ -70,6 +70,10 @@ export default function ResearchWorkspace() {
   };
 
   useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("symbol");
+    if (param && param.trim()) {
+      setSymbol(param.trim().toUpperCase());
+    }
     return () => stopProgressTimer();
   }, []);
 

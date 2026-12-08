@@ -15,6 +15,7 @@ import {
   BarChart3,
   Newspaper,
   Bot,
+  Download,
 } from "lucide-react";
 import Link from "next/link";
 import PortfolioAreaChart from "@/components/spatial/PortfolioAreaChart";
@@ -24,7 +25,23 @@ import TradingViewCanvas from "@/components/spatial/TradingViewCanvas";
 // ─── Types ───────────────────────────────────────────────────────────────────
 type Stock = { symbol: string; exchange: string; name: string };
 type WatchItem = Stock & { price: number; change: number; isUp: boolean };
-type Report = { id: number; symbol: string; date: string; title: string; risk: "Low" | "Medium" | "High" };
+type Report = {
+  id: string | number;
+  symbol: string;
+  date: string;
+  title: string;
+  risk: "Low" | "Medium" | "High";
+  pdfUrl?: string;
+};
+type LiveHoldingRow = {
+  symbol: string;
+  shares: number;
+  avgCost: string;
+  marketVal: string;
+  allocation: string;
+  pnl: string;
+  up: boolean;
+};
 type ActivityItem = { id: number; title: string; detail: string; time: string; category: "alerts" | "swarm"; tone: "emerald" | "cyan" };
 type DashboardTab = "summary" | "financials" | "news" | "report";
 
@@ -113,10 +130,20 @@ function useCounter(target: number, duration = 1400) {
 }
 
 // ─── Isolated Animated Liquidity Ribbon ──────────────────────────────────────
-function LiquidityRibbon() {
-  const portfolioValue = useCounter(105200.50);
-  const cashAvailable  = useCounter(15000.00);
-  const totalPnL       = useCounter(5200.50);
+function LiquidityRibbon({
+  totalEquityTarget,
+  cashTarget,
+  pnlTarget,
+}: {
+  totalEquityTarget: number;
+  cashTarget: number;
+  pnlTarget: number;
+}) {
+  const portfolioValue = useCounter(totalEquityTarget);
+  const cashAvailable  = useCounter(cashTarget);
+  const totalPnL       = useCounter(Math.abs(pnlTarget));
+  const pnlPositive    = pnlTarget >= 0;
+  const pnlPct         = totalEquityTarget > 0 ? ((pnlTarget / 100000) * 100).toFixed(2) : "0.00";
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -147,13 +174,13 @@ function LiquidityRibbon() {
       <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-[#20DDA0]/10 border border-[#20DDA0]/25">
         <div>
           <p className="text-[10px] uppercase tracking-wider text-[#20DDA0]">Net P&amp;L Return</p>
-          <p className="text-base font-bold font-mono text-[#20DDA0]">
-            +${totalPnL.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <p className={`text-base font-bold font-mono ${pnlPositive ? "text-[#20DDA0]" : "text-[#F06464]"}`}>
+            {pnlPositive ? "+" : "-"}${totalPnL.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
         </div>
-        <div className="flex items-center gap-1 text-xs font-mono font-semibold text-[#20DDA0] bg-[#0B0D0F]/60 px-2.5 py-1 rounded-full">
+        <div className={`flex items-center gap-1 text-xs font-mono font-semibold bg-[#0B0D0F]/60 px-2.5 py-1 rounded-full ${pnlPositive ? "text-[#20DDA0]" : "text-[#F06464]"}`}>
           <TrendingUp className="h-3.5 w-3.5" />
-          +5.2%
+          {pnlPositive ? "+" : ""}{pnlPct}%
         </div>
       </div>
     </div>
@@ -167,7 +194,98 @@ export default function Dashboard() {
   const [searchInput,     setSearchInput]     = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [feedFilter,      setFeedFilter]      = useState<"all" | "alerts" | "swarm">("all");
+  const [equityMetrics,   setEquityMetrics]   = useState({ totalEquity: 105200.5, cash: 80740.0, pnl: 5200.5 });
+  const [financialRows,   setFinancialRows]   = useState<LiveHoldingRow[]>(FINANCIAL_SNAPSHOT);
+  const [reportsList,     setReportsList]     = useState<Report[]>(RECENT_REPORTS);
+  const [watchlistItems,  setWatchlistItems]  = useState<WatchItem[]>(WATCHLIST);
   const searchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function hydrateWorkspaceTelemetry() {
+      try {
+        const [tradingRes, reportsRes] = await Promise.all([
+          fetch("/api/backend/v1/workspace/trading/state", { signal: controller.signal, cache: "no-store" }),
+          fetch("/api/backend/v1/workspace/reports", { signal: controller.signal, cache: "no-store" }),
+        ]);
+
+        if (tradingRes.ok) {
+          const tradingJson = await tradingRes.json();
+          if (tradingJson.status === "success" && tradingJson.data) {
+            const { cash, totalEquity, holdingsValue, holdings } = tradingJson.data;
+            setEquityMetrics({
+              totalEquity: Number(totalEquity) || 100000,
+              cash: Number(cash) || 0,
+              pnl: Number((totalEquity - 100000).toFixed(2)),
+            });
+
+            if (Array.isArray(holdings) && holdings.length > 0) {
+              const denom = holdingsValue > 0 ? holdingsValue : 1;
+              setFinancialRows(
+                holdings.map((h: {
+                  symbol: string;
+                  shares: number;
+                  avgPrice: number;
+                  totalValue: number;
+                  pnl: string;
+                  isPositive?: boolean;
+                }) => ({
+                  symbol: h.symbol,
+                  shares: h.shares,
+                  avgCost: `$${Number(h.avgPrice).toFixed(2)}`,
+                  marketVal: `$${Number(h.totalValue).toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+                  allocation: `${((Number(h.totalValue) / denom) * 100).toFixed(1)}%`,
+                  pnl: h.pnl,
+                  up: h.isPositive ?? h.pnl.startsWith("+"),
+                }))
+              );
+
+              // Update matching watchlist prices cleanly from live holdings
+              const livePriceMap = new Map<string, number>();
+              for (const h of holdings as Array<{ symbol: string; currentPrice: number }>) {
+                livePriceMap.set(h.symbol, Number(h.currentPrice));
+              }
+              setWatchlistItems((prev) =>
+                prev.map((w) => {
+                  const p = livePriceMap.get(w.symbol);
+                  return p ? { ...w, price: p } : w;
+                })
+              );
+            }
+          }
+        }
+
+        if (reportsRes.ok) {
+          const reportsJson = await reportsRes.json();
+          if (reportsJson.status === "success" && Array.isArray(reportsJson.data) && reportsJson.data.length > 0) {
+            const mapped: Report[] = reportsJson.data.slice(0, 6).map((r: {
+              id: string;
+              symbol: string;
+              date: string;
+              title: string;
+              pdfUrl: string;
+            }) => ({
+              id: r.id,
+              symbol: r.symbol,
+              date: r.date,
+              title: r.title,
+              risk: "Medium",
+              pdfUrl: r.pdfUrl,
+            }));
+            setReportsList(mapped);
+          }
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          // Preserve baseline fallback state cleanly when offline
+        }
+      }
+    }
+
+    void hydrateWorkspaceTelemetry();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -282,7 +400,11 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <LiquidityRibbon />
+          <LiquidityRibbon
+            totalEquityTarget={equityMetrics.totalEquity}
+            cashTarget={equityMetrics.cash}
+            pnlTarget={equityMetrics.pnl}
+          />
         </div>
 
         {/* ─── MULTI-ROW GRID NAVIGATION BAR ────────────────────────────── */}
@@ -400,7 +522,7 @@ export default function Dashboard() {
                     </div>
 
                     <div className="space-y-2">
-                      {WATCHLIST.map((stock) => {
+                      {watchlistItems.map((stock) => {
                         const full = `${stock.exchange}:${stock.symbol}`;
                         const isActive = activeSymbol === full;
                         return (
@@ -470,7 +592,7 @@ export default function Dashboard() {
                   </div>
 
                   <div className="space-y-2.5">
-                    {FINANCIAL_SNAPSHOT.map((row) => (
+                    {financialRows.map((row) => (
                       <div
                         key={row.symbol}
                         className="p-3.5 rounded-xl bg-[#0B0D0F]/65 border border-[rgba(244,247,246,0.08)] flex items-center justify-between gap-3"
@@ -579,10 +701,9 @@ export default function Dashboard() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {RECENT_REPORTS.map((report) => (
-                    <Link
+                  {reportsList.map((report) => (
+                    <div
                       key={report.id}
-                      href="/research"
                       className="flex flex-col justify-between gap-3 p-4 rounded-xl bg-[#0B0D0F]/65 border border-[rgba(244,247,246,0.08)] spatial-hover group"
                     >
                       <div className="flex items-center justify-between">
@@ -595,13 +716,24 @@ export default function Dashboard() {
                           {report.risk} Risk
                         </span>
                       </div>
-                      <div>
+                      <Link href={`/research?symbol=${encodeURIComponent(report.symbol)}`} className="block">
                         <p className="text-xs font-semibold text-[#F4F7F6] group-hover:text-[#20DDA0] transition-colors">
                           {report.symbol} — {report.title}
                         </p>
                         <p className="text-[10px] text-[#929B9D] font-mono mt-1">{report.date}</p>
-                      </div>
-                    </Link>
+                      </Link>
+                      {report.pdfUrl && (
+                        <a
+                          href={report.pdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#35C9E8] hover:text-[#20DDA0] transition-colors pt-1 border-t border-[rgba(244,247,246,0.06)]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download PDF Report
+                        </a>
+                      )}
+                    </div>
                   ))}
                 </div>
               </div>
