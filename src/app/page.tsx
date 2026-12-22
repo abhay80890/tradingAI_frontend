@@ -21,6 +21,7 @@ import Link from "next/link";
 import PortfolioAreaChart from "@/components/spatial/PortfolioAreaChart";
 import SpatialRightPanel from "@/components/spatial/SpatialRightPanel";
 import TradingViewCanvas from "@/components/spatial/TradingViewCanvas";
+import { AUTH_CHANGED_EVENT, getStoredAuth } from "@/lib/auth";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type Stock = { symbol: string; exchange: string; name: string };
@@ -198,7 +199,18 @@ export default function Dashboard() {
   const [financialRows,   setFinancialRows]   = useState<LiveHoldingRow[]>(FINANCIAL_SNAPSHOT);
   const [reportsList,     setReportsList]     = useState<Report[]>(RECENT_REPORTS);
   const [watchlistItems,  setWatchlistItems]  = useState<WatchItem[]>(WATCHLIST);
+  const [traderName,      setTraderName]      = useState("Trader");
   const searchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncName = () => {
+      const { token, user } = getStoredAuth();
+      setTraderName(token && user?.name ? user.name.split(" ")[0] : "Trader");
+    };
+    syncName();
+    window.addEventListener(AUTH_CHANGED_EVENT, syncName);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, syncName);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -335,7 +347,7 @@ export default function Dashboard() {
                 FinPilot Institutional Desk · Markets Live
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7F6]">
-                Welcome back, Trader
+                Welcome back, {traderName}
               </h1>
               <p className="text-xs sm:text-sm text-[#929B9D] mt-0.5">
                 Navigate between live market synthesis, financial telemetry, sentiment signals, and AI reports.

@@ -15,7 +15,15 @@ import {
   PanelLeftClose,
   X,
   Check,
+  LogIn,
+  LogOut,
 } from "lucide-react";
+import {
+  AUTH_CHANGED_EVENT,
+  FinPilotUser,
+  clearStoredAuth,
+  getStoredAuth,
+} from "@/lib/auth";
 
 type NavItem = {
   id: string;
@@ -40,6 +48,7 @@ export default function SpatialDock() {
   const [autoStream, setAutoStream] = useState(true);
   const [defaultTicker, setDefaultTicker] = useState("MSFT");
   const [savedNotice, setSavedNotice] = useState(false);
+  const [authUser, setAuthUser] = useState<FinPilotUser | null>(null);
 
   useEffect(() => {
     try {
@@ -50,6 +59,38 @@ export default function SpatialDock() {
     } catch {
       // Ignore storage access restrictions
     }
+
+    const syncAuth = () => {
+      const { token, user } = getStoredAuth();
+      setAuthUser(token ? user : null);
+    };
+    syncAuth();
+
+    // Verify stored JWT silently against /auth/me
+    const { token } = getStoredAuth();
+    if (token) {
+      fetch("/api/backend/v1/workspace/auth/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => {
+          if (res.status === 401) {
+            clearStoredAuth();
+            return null;
+          }
+          return res.json();
+        })
+        .then((json) => {
+          if (json?.status === "success" && json.data) {
+            setAuthUser(json.data);
+          }
+        })
+        .catch(() => {
+          // Keep locally cached profile if offline
+        });
+    }
+
+    window.addEventListener(AUTH_CHANGED_EVENT, syncAuth);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, syncAuth);
   }, []);
 
   const savePreferences = (e: React.FormEvent) => {
@@ -162,8 +203,51 @@ export default function SpatialDock() {
           </button>
         </nav>
 
-        {/* Bottom Collapse / Expand Control */}
-        <div className="pt-3 border-t border-[rgba(244,247,246,0.08)]">
+        {/* Bottom Account & Collapse / Expand Controls */}
+        <div className="pt-3 border-t border-[rgba(244,247,246,0.08)] space-y-1.5">
+          {authUser ? (
+            <button
+              type="button"
+              onClick={() => clearStoredAuth()}
+              title={expanded ? undefined : `Signed in as ${authUser.name} — Click to sign out`}
+              aria-label="Sign out"
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 w-full text-[#F4F7F6] hover:text-[#F06464] hover:bg-[#F06464]/10 transition-colors ${
+                expanded ? "justify-between" : "justify-center"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="h-6 w-6 rounded-lg bg-[#20DDA0]/15 border border-[#20DDA0]/35 text-[10px] font-mono font-bold text-[#20DDA0] flex items-center justify-center shrink-0">
+                  {authUser.name.slice(0, 2).toUpperCase()}
+                </span>
+                {expanded && (
+                  <div className="text-left min-w-0">
+                    <p className="text-xs font-semibold truncate">{authUser.name}</p>
+                    <p className="text-[10px] text-[#929B9D] truncate">{authUser.email}</p>
+                  </div>
+                )}
+              </div>
+              {expanded && <LogOut className="h-3.5 w-3.5 shrink-0" />}
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              title={expanded ? undefined : "Sign In / Account"}
+              aria-label="Sign In"
+              className={`flex items-center gap-2.5 rounded-xl px-3 py-2 w-full transition-colors ${
+                expanded ? "justify-start" : "justify-center"
+              } ${
+                pathname === "/login"
+                  ? "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/30"
+                  : "text-[#929B9D] hover:text-[#20DDA0] hover:bg-[#191F22] border border-transparent"
+              }`}
+            >
+              <LogIn className="h-4 w-4 shrink-0" />
+              {expanded && (
+                <span className="text-xs font-semibold whitespace-nowrap">Sign In</span>
+              )}
+            </Link>
+          )}
+
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
@@ -226,6 +310,25 @@ export default function SpatialDock() {
             <Settings className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Settings</span>
           </button>
+          {authUser ? (
+            <button
+              type="button"
+              onClick={() => clearStoredAuth()}
+              aria-label="Sign out"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#20DDA0] hover:text-[#F06464] shrink-0"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#20DDA0] bg-[#20DDA0]/10 border border-[#20DDA0]/30 shrink-0"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span>Sign In</span>
+            </Link>
+          )}
         </div>
       </nav>
 
