@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Search,
   Loader2,
@@ -10,6 +11,7 @@ import {
   TrendingUp,
   BarChart2,
   Activity,
+  CandlestickChart,
 } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ResearchSwarmPanel, {
@@ -73,6 +75,15 @@ export default function ResearchWorkspace() {
     const param = new URLSearchParams(window.location.search).get("symbol");
     if (param && param.trim()) {
       setSymbol(param.trim().toUpperCase());
+    } else {
+      try {
+        const saved = localStorage.getItem("finpilot_default_ticker");
+        if (saved && saved.trim()) {
+          setSymbol(saved.trim().toUpperCase());
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
     }
     return () => stopProgressTimer();
   }, []);
@@ -284,19 +295,28 @@ export default function ResearchWorkspace() {
 
         {/* 2. Stock Overview & Market Metrics Bar */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="spatial-glass rounded-2xl p-4 col-span-2 md:col-span-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Security</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#191F22] text-[#35C9E8]">
-                {chartSymbol}
-              </span>
+          <div className="spatial-glass rounded-2xl p-4 col-span-2 md:col-span-1 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Security</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#191F22] text-[#35C9E8]">
+                  {chartSymbol}
+                </span>
+              </div>
+              <p className="text-base font-bold text-[#F4F7F6] truncate mt-1.5">
+                {market?.company_name || cleanTicker}
+              </p>
+              <p className="text-[11px] text-[#929B9D] truncate mt-0.5">
+                {market?.industry || "Awaiting live market discovery"}
+              </p>
             </div>
-            <p className="text-base font-bold text-[#F4F7F6] truncate mt-1.5">
-              {market?.company_name || cleanTicker}
-            </p>
-            <p className="text-[11px] text-[#929B9D] truncate mt-0.5">
-              {market?.industry || "Awaiting live market discovery"}
-            </p>
+            <Link
+              href={`/trading?symbol=${encodeURIComponent(cleanTicker)}`}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#35C9E8] hover:text-[#20DDA0] transition-colors mt-2"
+            >
+              <CandlestickChart className="h-3.5 w-3.5" />
+              Trade {cleanTicker} →
+            </Link>
           </div>
 
           <div className="spatial-glass rounded-2xl p-4">

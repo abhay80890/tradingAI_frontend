@@ -8,6 +8,8 @@ import { Play, CandlestickChart, Activity } from "lucide-react";
 export default function SpatialControlBar() {
   const pathname = usePathname();
   const [clock, setClock] = useState("--:--");
+  const [showMarketBadge, setShowMarketBadge] = useState(true);
+  const [swarmOnline, setSwarmOnline] = useState(true);
 
   useEffect(() => {
     const updateClock = () => {
@@ -22,7 +24,27 @@ export default function SpatialControlBar() {
     };
     updateClock();
     const id = setInterval(updateClock, 15000);
-    return () => clearInterval(id);
+
+    const syncSettings = () => {
+      try {
+        const flag = localStorage.getItem("finpilot_auto_stream");
+        if (flag !== null) setShowMarketBadge(flag === "true");
+      } catch {
+        // Ignore storage restrictions
+      }
+    };
+    syncSettings();
+    window.addEventListener("finpilot-settings-changed", syncSettings);
+
+    // Lightweight backend heartbeat check via proxy
+    fetch("/api/backend/v1/workspace/reports", { cache: "no-store" })
+      .then((res) => setSwarmOnline(res.ok))
+      .catch(() => setSwarmOnline(false));
+
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("finpilot-settings-changed", syncSettings);
+    };
   }, []);
 
   const isResearch = pathname === "/research";
@@ -37,9 +59,15 @@ export default function SpatialControlBar() {
         {/* LEFT: Swarm Connection Status & Active Agents */}
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <span className="inline-flex items-center gap-2 text-xs font-medium text-[#F4F7F6]">
-            <span className="h-2 w-2 rounded-full bg-[#20DDA0] shrink-0" />
-            <span className="hidden sm:inline">Swarm Connected</span>
-            <span className="sm:hidden">Swarm</span>
+            <span
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                swarmOnline ? "bg-[#20DDA0]" : "bg-[#F06464]"
+              }`}
+            />
+            <span className="hidden sm:inline">
+              {swarmOnline ? "Swarm Connected" : "Backend Offline"}
+            </span>
+            <span className="sm:hidden">{swarmOnline ? "Swarm" : "Offline"}</span>
           </span>
           <span className="hidden md:inline text-[#929B9D]/40">|</span>
           <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-mono text-[#929B9D]">
@@ -77,10 +105,12 @@ export default function SpatialControlBar() {
 
         {/* RIGHT: Market Indicator, Market % & Execution Clock */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#191F22] border border-[rgba(244,247,246,0.08)]">
-            <span className="text-[11px] font-medium text-[#929B9D]">NASDAQ</span>
-            <span className="text-[11px] font-mono font-semibold text-[#20DDA0]">+0.78%</span>
-          </div>
+          {showMarketBadge && (
+            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#191F22] border border-[rgba(244,247,246,0.08)]">
+              <span className="text-[11px] font-medium text-[#929B9D]">NASDAQ</span>
+              <span className="text-[11px] font-mono font-semibold text-[#20DDA0]">+0.78%</span>
+            </div>
+          )}
           <span className="text-xs font-mono text-[#929B9D] tabular-nums hidden xs:inline sm:inline">
             {clock} UTC
           </span>

@@ -102,6 +102,10 @@ export default function PaperTrading() {
   }, [applyTradingState]);
 
   useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("symbol");
+    if (param && param.trim()) {
+      setSymbol(param.trim().toUpperCase());
+    }
     void loadTradingState();
   }, [loadTradingState]);
 

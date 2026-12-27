@@ -98,6 +98,7 @@ export default function SpatialDock() {
     try {
       localStorage.setItem("finpilot_default_ticker", defaultTicker.trim().toUpperCase() || "MSFT");
       localStorage.setItem("finpilot_auto_stream", String(autoStream));
+      window.dispatchEvent(new Event("finpilot-settings-changed"));
     } catch {
       // Ignore storage access restrictions
     }

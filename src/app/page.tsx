@@ -207,9 +207,26 @@ export default function Dashboard() {
       const { token, user } = getStoredAuth();
       setTraderName(token && user?.name ? user.name.split(" ")[0] : "Trader");
     };
+    const syncDefaultTicker = () => {
+      try {
+        const saved = localStorage.getItem("finpilot_default_ticker");
+        if (saved && saved.trim()) {
+          const clean = saved.trim().toUpperCase();
+          const match = STOCK_DB.find((s) => s.symbol === clean);
+          setActiveSymbol(match ? `${match.exchange}:${match.symbol}` : `NASDAQ:${clean}`);
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    };
     syncName();
+    syncDefaultTicker();
     window.addEventListener(AUTH_CHANGED_EVENT, syncName);
-    return () => window.removeEventListener(AUTH_CHANGED_EVENT, syncName);
+    window.addEventListener("finpilot-settings-changed", syncDefaultTicker);
+    return () => {
+      window.removeEventListener(AUTH_CHANGED_EVENT, syncName);
+      window.removeEventListener("finpilot-settings-changed", syncDefaultTicker);
+    };
   }, []);
 
   useEffect(() => {
