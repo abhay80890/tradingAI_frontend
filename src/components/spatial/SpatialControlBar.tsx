@@ -10,6 +10,11 @@ export default function SpatialControlBar() {
   const [clock, setClock] = useState("--:--");
   const [showMarketBadge, setShowMarketBadge] = useState(true);
   const [swarmOnline, setSwarmOnline] = useState(true);
+  const [liveTick, setLiveTick] = useState<{ symbol: string; price: number | null; mode: "ws" | "http" }>({
+    symbol: "QQQ",
+    price: null,
+    mode: "http",
+  });
 
   useEffect(() => {
     const updateClock = () => {
@@ -36,14 +41,47 @@ export default function SpatialControlBar() {
     syncSettings();
     window.addEventListener("finpilot-settings-changed", syncSettings);
 
-    // Lightweight backend heartbeat check via proxy
-    fetch("/api/backend/v1/workspace/reports", { cache: "no-store" })
-      .then((res) => setSwarmOnline(res.ok))
+    // Lightweight backend heartbeat + initial QQQ quote via proxy
+    fetch("/api/backend/v1/workspace/trading/quote?symbol=QQQ", { cache: "no-store" })
+      .then((res) => {
+        setSwarmOnline(res.ok);
+        return res.ok ? res.json() : null;
+      })
+      .then((json) => {
+        if (json?.status === "success" && json.data?.price) {
+          setLiveTick((prev) => ({
+            ...prev,
+            price: Number(json.data.price),
+          }));
+        }
+      })
       .catch(() => setSwarmOnline(false));
+
+    // Connect live WebSocket ticker stream for QQQ benchmark
+    let ws: WebSocket | null = null;
+    try {
+      const wsBase =
+        process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:8000";
+      ws = new WebSocket(`${wsBase}/api/v1/ws/ticker/QQQ`);
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.event === "ticker_tick" && typeof msg.price === "number") {
+            setLiveTick({ symbol: msg.symbol || "QQQ", price: msg.price, mode: "ws" });
+            setSwarmOnline(true);
+          }
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+    } catch {
+      // Ignore WS unsupported/offline
+    }
 
     return () => {
       clearInterval(id);
       window.removeEventListener("finpilot-settings-changed", syncSettings);
+      ws?.close();
     };
   }, []);
 
@@ -103,12 +141,17 @@ export default function SpatialControlBar() {
           </Link>
         </div>
 
-        {/* RIGHT: Market Indicator, Market % & Execution Clock */}
+        {/* RIGHT: Live Market Benchmark Ticker & Execution Clock */}
         <div className="flex items-center gap-2.5 shrink-0">
           {showMarketBadge && (
             <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#191F22] border border-[rgba(244,247,246,0.08)]">
-              <span className="text-[11px] font-medium text-[#929B9D]">NASDAQ</span>
-              <span className="text-[11px] font-mono font-semibold text-[#20DDA0]">+0.78%</span>
+              <span className="text-[11px] font-medium text-[#929B9D]">{liveTick.symbol}</span>
+              <span className="text-[11px] font-mono font-semibold text-[#20DDA0]">
+                {liveTick.price !== null ? `$${liveTick.price.toFixed(2)}` : "Live"}
+              </span>
+              {liveTick.mode === "ws" && (
+                <span className="text-[9px] font-mono uppercase text-[#35C9E8]">WS</span>
+              )}
             </div>
           )}
           <span className="text-xs font-mono text-[#929B9D] tabular-nums hidden xs:inline sm:inline">

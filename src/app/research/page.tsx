@@ -53,6 +53,22 @@ const RESEARCH_TABS = [
   { value: "report",    label: "Final Investment Report" },
 ];
 
+const NODE_TO_AGENT_KEY: Record<string, string> = {
+  market_research: "market",
+  financial_analysis: "financial",
+  technical_analysis: "technical",
+  news_sentiment: "news",
+  rag_document: "rag",
+  risk_analysis: "risk",
+  portfolio_planning: "portfolio",
+  report_generation: "report",
+};
+
+function findMatchedAgentError(agentName: string, errs: AgentError[]): string | undefined {
+  const prefix = agentName.toLowerCase().split(" ")[0];
+  return errs.find((err) => err.agent.toLowerCase().includes(prefix))?.error;
+}
+
 export default function ResearchWorkspace() {
   const [symbol, setSymbol]             = useState("MSFT");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -62,14 +78,7 @@ export default function ResearchWorkspace() {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [agents, setAgents]             = useState<SwarmAgentCard[]>(INITIAL_AGENTS);
   const [activeTab, setActiveTab]       = useState("summary");
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const stopProgressTimer = () => {
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
-  };
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get("symbol");
@@ -85,7 +94,9 @@ export default function ResearchWorkspace() {
         // Ignore storage restrictions
       }
     }
-    return () => stopProgressTimer();
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, []);
 
   const cleanTicker = symbol.trim().toUpperCase() || "MSFT";
@@ -102,126 +113,162 @@ export default function ResearchWorkspace() {
     if (!targetTicker || isGenerating) return;
     if (overrideSymbol) setSymbol(targetTicker);
 
-    stopProgressTimer();
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setIsGenerating(true);
     setResultData(null);
     setPdfUrl(null);
     setSwarmWarnings([]);
     setRequestError(null);
 
-    let stepIndex = 0;
     setAgents(
       INITIAL_AGENTS.map((a, idx) => ({
         ...a,
         status: idx === 0 ? "running" : "waiting",
-        progress: idx === 0 ? 45 : 0,
+        progress: idx === 0 ? 35 : 0,
         note: undefined,
       }))
     );
 
-    // Smoothly advance visual pipeline stages while sequential LangGraph swarm runs
-    progressTimerRef.current = setInterval(() => {
-      stepIndex = Math.min(stepIndex + 1, INITIAL_AGENTS.length - 1);
-      setAgents((prev) =>
-        prev.map((agent, idx) => {
-          if (idx < stepIndex) return { ...agent, status: "completed", progress: 100 };
-          if (idx === stepIndex) return { ...agent, status: "running", progress: 65 };
-          return { ...agent, status: "waiting", progress: 0 };
+    const reconcileFinalAgents = (payload: ResearchResultData & { errors?: AgentError[] }) => {
+      const errs = payload.errors ?? [];
+      setSwarmWarnings(errs);
+      setResultData(payload);
+
+      if (payload.pdf_url) {
+        setPdfUrl(
+          payload.pdf_url.startsWith("http")
+            ? payload.pdf_url
+            : `/api/backend${payload.pdf_url.replace("/api", "")}`
+        );
+      }
+
+      const fieldChecks: Record<string, boolean> = {
+        market: Boolean(payload.market_data),
+        financial: Boolean(payload.financial_metrics),
+        technical: Boolean(payload.technical_signals),
+        news: Boolean(payload.news_sentiment),
+        rag: !errs.some((err) => err.agent.toLowerCase().includes("rag")),
+        risk: Boolean(payload.risk_score),
+        portfolio: Boolean(payload.portfolio_plan),
+        report: Boolean(payload.final_report),
+      };
+
+      setAgents(
+        INITIAL_AGENTS.map((a) => {
+          const matchedErr = findMatchedAgentError(a.name, errs);
+          const succeeded = fieldChecks[a.key] && !matchedErr;
+          return {
+            ...a,
+            status: succeeded ? "completed" : "failed",
+            progress: 100,
+            note: matchedErr,
+          };
         })
       );
-    }, 14000);
+
+      if (payload.final_report) {
+        setActiveTab("report");
+      }
+    };
 
     try {
-      const res = await fetch("/api/run-agents", {
+      const res = await fetch("/api/run-agents-stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbol: targetTicker }),
+        signal: controller.signal,
       });
 
-      const rawText = await res.text();
-      let json: {
-        status?: string;
-        message?: string;
-        data?: ResearchResultData & { errors?: AgentError[] };
-      };
-
-      try {
-        json = JSON.parse(rawText);
-      } catch {
-        stopProgressTimer();
-        setRequestError(rawText || `Server returned HTTP ${res.status}.`);
-        setAgents((prev) =>
-          prev.map((a) => ({ ...a, status: "failed", progress: 100 }))
-        );
+      if (!res.ok || !res.body) {
+        const msg = await res.text();
+        setRequestError(msg || `Server returned HTTP ${res.status}.`);
+        setAgents((prev) => prev.map((a) => ({ ...a, status: "failed", progress: 100 })));
         return;
       }
 
-      stopProgressTimer();
-      const payload = json.data;
-      const errs = payload?.errors ?? [];
-      setSwarmWarnings(errs);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
 
-      if (res.ok && json.status === "success" && payload) {
-        setResultData(payload);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
 
-        if (payload.pdf_url) {
-          setPdfUrl(
-            payload.pdf_url.startsWith("http")
-              ? payload.pdf_url
-              : `/api/backend${payload.pdf_url.replace("/api", "")}`
-          );
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() ?? "";
+
+        for (const frame of frames) {
+          const dataLine = frame
+            .split("\n")
+            .find((line) => line.startsWith("data: "));
+          if (!dataLine) continue;
+
+          const eventPayload = JSON.parse(dataLine.slice(6)) as {
+            event: string;
+            node?: string;
+            nextNode?: string | null;
+            message?: string;
+            data?: ResearchResultData & { errors?: AgentError[] };
+          };
+
+          if (eventPayload.event === "node_update" && eventPayload.data) {
+            const payload = eventPayload.data;
+            const errs = payload.errors ?? [];
+            const doneKey = eventPayload.node ? NODE_TO_AGENT_KEY[eventPayload.node] : undefined;
+            const nextKey = eventPayload.nextNode ? NODE_TO_AGENT_KEY[eventPayload.nextNode] : undefined;
+
+            setResultData(payload);
+            setSwarmWarnings(errs);
+            if (payload.pdf_url) {
+              setPdfUrl(
+                payload.pdf_url.startsWith("http")
+                  ? payload.pdf_url
+                  : `/api/backend${payload.pdf_url.replace("/api", "")}`
+              );
+            }
+
+            setAgents((prev) =>
+              prev.map((a) => {
+                if (a.key === doneKey) {
+                  const matchedErr = findMatchedAgentError(a.name, errs);
+                  return {
+                    ...a,
+                    status: matchedErr ? "failed" : "completed",
+                    progress: 100,
+                    note: matchedErr,
+                  };
+                }
+                if (a.key === nextKey) {
+                  return { ...a, status: "running", progress: 55 };
+                }
+                return a;
+              })
+            );
+          } else if (eventPayload.event === "complete" && eventPayload.data) {
+            reconcileFinalAgents(eventPayload.data);
+          } else if (eventPayload.event === "error") {
+            setRequestError(eventPayload.message || "Streaming swarm execution failed.");
+            setAgents((prev) =>
+              prev.map((a) =>
+                a.status === "completed" ? a : { ...a, status: "failed", progress: 100 }
+              )
+            );
+          }
         }
-
-        // Reconcile every card status against actual backend state + errors
-        const errMap = new Map<string, string>();
-        for (const err of errs) {
-          errMap.set(err.agent.toLowerCase(), err.error);
-        }
-
-        const fieldChecks: Record<string, boolean> = {
-          market: Boolean(payload.market_data),
-          financial: Boolean(payload.financial_metrics),
-          technical: Boolean(payload.technical_signals),
-          news: Boolean(payload.news_sentiment),
-          rag: !errMap.has("rag document"),
-          risk: Boolean(payload.risk_score),
-          portfolio: Boolean(payload.portfolio_plan),
-          report: Boolean(payload.final_report),
-        };
-
-        setAgents(
-          INITIAL_AGENTS.map((a) => {
-            const matchedErr = Array.from(errMap.entries()).find(([name]) =>
-              name.includes(a.name.toLowerCase().split(" ")[0])
-            )?.[1];
-            const succeeded = fieldChecks[a.key] && !matchedErr;
-            return {
-              ...a,
-              status: succeeded ? "completed" : "failed",
-              progress: 100,
-              note: matchedErr,
-            };
-          })
-        );
-
-        if (payload.final_report) {
-          setActiveTab("report");
-        }
-      } else {
-        setRequestError(json.message || "An error occurred during swarm execution.");
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        console.error(err);
+        setRequestError("Failed to connect to the streaming backend server. Ensure FastAPI is running on port 8000.");
         setAgents((prev) =>
           prev.map((a) => ({ ...a, status: "failed", progress: 100 }))
         );
       }
-    } catch (err) {
-      console.error(err);
-      stopProgressTimer();
-      setRequestError("Failed to connect to the backend server. Ensure FastAPI is running on port 8000.");
-      setAgents((prev) =>
-        prev.map((a) => ({ ...a, status: "failed", progress: 100 }))
-      );
     } finally {
-      stopProgressTimer();
       setIsGenerating(false);
     }
   };
