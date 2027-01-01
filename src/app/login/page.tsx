@@ -155,8 +155,9 @@ export default function LoginPage() {
         </section>
 
         {/* Right Sign In / Create Account Form */}
-        <section className="lg:col-span-7 spatial-glass rounded-2xl p-6 sm:p-7">
-          {/* Mode Toggle */}
+        <section className="lg:col-span-7 spatial-glass rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-6">
+          <div>
+            {/* Mode Toggle */}
           <div className="flex p-1 bg-[#0B0D0F] border border-[rgba(244,247,246,0.08)] rounded-xl mb-6">
             {([
               { id: "login", label: "Sign In" },
@@ -281,6 +282,22 @@ export default function LoginPage() {
                 : "Create FinPilot Account"}
             </button>
           </form>
+          </div>
+
+          <div className="pt-4 border-t border-[rgba(244,247,246,0.08)] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+            <div className="rounded-xl bg-[#0B0D0F]/65 border border-[rgba(244,247,246,0.07)] px-3 py-2.5">
+              <p className="font-semibold text-[#20DDA0]">Live SSE Swarm</p>
+              <p className="text-[#929B9D] mt-0.5">8-agent streaming research</p>
+            </div>
+            <div className="rounded-xl bg-[#0B0D0F]/65 border border-[rgba(244,247,246,0.07)] px-3 py-2.5">
+              <p className="font-semibold text-[#35C9E8]">Paper Execution</p>
+              <p className="text-[#929B9D] mt-0.5">Live quotes &amp; SQLite ledger</p>
+            </div>
+            <div className="rounded-xl bg-[#0B0D0F]/65 border border-[rgba(244,247,246,0.07)] px-3 py-2.5">
+              <p className="font-semibold text-[#F4F7F6]">RAG PDF Vault</p>
+              <p className="text-[#929B9D] mt-0.5">Indexed filing excerpts</p>
+            </div>
+          </div>
         </section>
       </div>
     </div>

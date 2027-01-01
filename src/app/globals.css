@@ -53,9 +53,9 @@
 
   /* Institutional Fintech Tokens */
   --term-bg: #0B0D0F;
-  --term-card: rgba(18, 22, 25, 0.84);
-  --term-surface: rgba(25, 31, 34, 0.78);
-  --term-elevated: rgba(18, 22, 25, 0.94);
+  --term-card: rgba(18, 22, 25, 0.88);
+  --term-surface: rgba(25, 31, 34, 0.82);
+  --term-elevated: rgba(14, 18, 21, 0.96);
   --term-border: rgba(244, 247, 246, 0.09);
   --term-border-soft: rgba(244, 247, 246, 0.06);
   --term-emerald: #20DDA0;

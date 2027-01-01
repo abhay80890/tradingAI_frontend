@@ -169,7 +169,9 @@ export default function DocumentsWorkspace() {
         </div>
 
         <div className="px-4 py-2.5 rounded-xl bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-xs font-mono text-[#F4F7F6] shrink-0">
-          {isLoading ? "Loading..." : `${documents.length} Indexed Files`}
+          {isLoading
+            ? "Loading..."
+            : `${documents.filter((d) => d.status === "ready").length}/${documents.length} Ready`}
         </div>
       </div>
 
@@ -190,8 +192,8 @@ export default function DocumentsWorkspace() {
         </div>
       )}
 
-      {/* Asymmetric Split: Upload Zone (5 cols) + Library Table (7 cols) */}
-      <div className="grid gap-5 lg:grid-cols-12 items-start">
+      {/* Split: Upload Zone (5 cols) + Library Table (7 cols) */}
+      <div className="grid gap-5 lg:grid-cols-12 items-stretch">
         {/* Upload Dropzone */}
         <div
           onDragOver={(e) => {
@@ -204,7 +206,7 @@ export default function DocumentsWorkspace() {
             setIsDragging(false);
             void uploadFiles(e.dataTransfer.files);
           }}
-          className={`lg:col-span-5 spatial-glass-soft rounded-2xl border-2 border-dashed p-8 flex flex-col items-center justify-center text-center transition-colors ${
+          className={`lg:col-span-5 min-w-0 spatial-glass-soft rounded-2xl border-2 border-dashed p-7 flex flex-col items-center justify-between text-center transition-colors ${
             isDragging
               ? "border-[#20DDA0] bg-[#20DDA0]/10"
               : "border-[rgba(244,247,246,0.16)] hover:border-[#20DDA0]/40"
@@ -219,24 +221,32 @@ export default function DocumentsWorkspace() {
             onChange={(e) => void uploadFiles(e.target.files)}
           />
 
-          <div className="h-14 w-14 rounded-2xl bg-[#20DDA0]/15 border border-[#20DDA0]/30 flex items-center justify-center mb-4">
-            <UploadCloud className="h-7 w-7 text-[#20DDA0]" />
+          <div className="flex flex-col items-center justify-center flex-1 py-4">
+            <div className="h-14 w-14 rounded-2xl bg-[#20DDA0]/15 border border-[#20DDA0]/30 flex items-center justify-center mb-4">
+              <UploadCloud className="h-7 w-7 text-[#20DDA0]" />
+            </div>
+            <h3 className="text-base font-semibold text-[#F4F7F6]">Drag &amp; Drop Documents</h3>
+            <p className="text-xs text-[#929B9D] max-w-xs mt-1.5 leading-relaxed">
+              Upload Annual Reports, Earnings Transcripts, or Investor Decks for AI synthesis. (PDF, max 50MB)
+            </p>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="mt-5 px-5 py-2.5 rounded-xl text-xs font-semibold bg-[#20DDA0] hover:bg-[#3ee8b2] text-[#071913] transition-colors"
+            >
+              Select PDF Files
+            </button>
           </div>
-          <h3 className="text-base font-semibold text-[#F4F7F6]">Drag &amp; Drop Documents</h3>
-          <p className="text-xs text-[#929B9D] max-w-xs mt-1.5 leading-relaxed">
-            Upload Annual Reports, Earnings Transcripts, or Investor Decks for AI synthesis. (PDF, max 50MB)
-          </p>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="mt-5 px-5 py-2.5 rounded-xl text-xs font-semibold bg-[#20DDA0] hover:bg-[#3ee8b2] text-[#071913] transition-colors"
-          >
-            Select PDF Files
-          </button>
+
+          <div className="w-full pt-4 mt-4 border-t border-[rgba(244,247,246,0.08)] flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono text-[#929B9D]">
+            <span className="px-2 py-0.5 rounded bg-[#191F22]">pypdf Extraction</span>
+            <span className="px-2 py-0.5 rounded bg-[#191F22]">750-Char Chunks</span>
+            <span className="px-2 py-0.5 rounded bg-[#191F22] text-[#20DDA0]">Swarm RAG Ready</span>
+          </div>
         </div>
 
         {/* Document Library Table */}
-        <div className="lg:col-span-7 spatial-glass rounded-2xl p-5 overflow-x-auto">
+        <div className="lg:col-span-7 min-w-0 spatial-glass rounded-2xl p-5 overflow-x-auto">
           <div className="mb-3 pb-3 border-b border-[rgba(244,247,246,0.08)] flex items-center justify-between">
             <div>
               <h3 className="text-base font-semibold text-[#F4F7F6]">Uploaded Documents</h3>
@@ -250,10 +260,10 @@ export default function DocumentsWorkspace() {
           <Table>
             <TableHeader>
               <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
-                <TableHead className="text-[#929B9D]">Document Name</TableHead>
-                <TableHead className="text-[#929B9D]">Upload Date</TableHead>
-                <TableHead className="text-[#929B9D]">Status</TableHead>
-                <TableHead className="text-right text-[#929B9D]">Action</TableHead>
+                <TableHead className="px-2 sm:px-4 text-[#929B9D]">Document</TableHead>
+                <TableHead className="px-2 sm:px-4 text-[#929B9D] hidden sm:table-cell">Upload Date</TableHead>
+                <TableHead className="px-2 sm:px-4 text-[#929B9D]">Status</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D]">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -268,20 +278,25 @@ export default function DocumentsWorkspace() {
                   const badge = STATUS_BADGE[doc.status] ?? STATUS_BADGE.ready;
                   return (
                     <TableRow key={doc.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
-                      <TableCell className="font-medium text-xs text-[#F4F7F6] flex items-center gap-2.5">
-                        <FileText className="h-4 w-4 text-[#20DDA0] shrink-0" />
-                        <span className="truncate max-w-[220px] sm:max-w-xs">{doc.name}</span>
+                      <TableCell className="px-2 sm:px-4 font-medium text-xs text-[#F4F7F6]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="h-4 w-4 text-[#20DDA0] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="truncate max-w-[125px] sm:max-w-xs">{doc.name}</p>
+                            <p className="text-[10px] font-mono text-[#929B9D] sm:hidden">{doc.date}</p>
+                          </div>
+                        </div>
                       </TableCell>
-                      <TableCell className="text-xs font-mono text-[#929B9D]">{doc.date}</TableCell>
-                      <TableCell>
+                      <TableCell className="px-2 sm:px-4 text-xs font-mono text-[#929B9D] hidden sm:table-cell">{doc.date}</TableCell>
+                      <TableCell className="px-2 sm:px-4">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium ${badge.classes}`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium whitespace-nowrap ${badge.classes}`}
                         >
                           {badge.icon}
                           {badge.label}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="px-2 sm:px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
                           {doc.hasFile && (
                             <a

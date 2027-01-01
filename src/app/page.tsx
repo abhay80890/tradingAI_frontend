@@ -230,18 +230,20 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
 
     async function hydrateWorkspaceTelemetry() {
       try {
         const [tradingRes, reportsRes] = await Promise.all([
-          fetch("/api/backend/v1/workspace/trading/state", { signal: controller.signal, cache: "no-store" }),
-          fetch("/api/backend/v1/workspace/reports", { signal: controller.signal, cache: "no-store" }),
+          fetch("/api/backend/v1/workspace/trading/state", { cache: "no-store" }),
+          fetch("/api/backend/v1/workspace/reports", { cache: "no-store" }),
         ]);
+
+        if (cancelled) return;
 
         if (tradingRes.ok) {
           const tradingJson = await tradingRes.json();
-          if (tradingJson.status === "success" && tradingJson.data) {
+          if (!cancelled && tradingJson.status === "success" && tradingJson.data) {
             const { cash, totalEquity, holdingsValue, holdings } = tradingJson.data;
             setEquityMetrics({
               totalEquity: Number(totalEquity) || 100000,
@@ -287,7 +289,7 @@ export default function Dashboard() {
 
         if (reportsRes.ok) {
           const reportsJson = await reportsRes.json();
-          if (reportsJson.status === "success" && Array.isArray(reportsJson.data) && reportsJson.data.length > 0) {
+          if (!cancelled && reportsJson.status === "success" && Array.isArray(reportsJson.data) && reportsJson.data.length > 0) {
             const mapped: Report[] = reportsJson.data.slice(0, 6).map((r: {
               id: string;
               symbol: string;
@@ -305,15 +307,15 @@ export default function Dashboard() {
             setReportsList(mapped);
           }
         }
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          // Preserve baseline fallback state cleanly when offline
-        }
+      } catch {
+        // Preserve baseline fallback state cleanly when offline
       }
     }
 
     void hydrateWorkspaceTelemetry();
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -605,17 +607,17 @@ export default function Dashboard() {
             {/* TAB 2: Raw Financials */}
             {activeTab === "financials" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div className="lg:col-span-7">
-                  <PortfolioAreaChart />
+                <div className="lg:col-span-7 min-w-0">
+                  <PortfolioAreaChart liveEquity={equityMetrics.totalEquity} />
                 </div>
 
-                <div className="lg:col-span-5 spatial-glass-soft rounded-2xl p-5 space-y-3">
-                  <div className="flex items-center justify-between pb-3 border-b border-[rgba(244,247,246,0.08)]">
-                    <div>
+                <div className="lg:col-span-5 min-w-0 spatial-glass-soft rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[rgba(244,247,246,0.08)]">
+                    <div className="min-w-0">
                       <h3 className="text-sm font-semibold text-[#F4F7F6]">Holdings &amp; Cost Basis</h3>
                       <p className="text-[11px] text-[#929B9D]">Simulated portfolio allocation</p>
                     </div>
-                    <Link href="/trading" className="text-xs text-[#35C9E8] hover:underline">
+                    <Link href="/trading" className="text-xs text-[#35C9E8] hover:underline whitespace-nowrap shrink-0">
                       Open Ledger →
                     </Link>
                   </div>
@@ -626,19 +628,19 @@ export default function Dashboard() {
                         key={row.symbol}
                         className="p-3.5 rounded-xl bg-[#0B0D0F]/65 border border-[rgba(244,247,246,0.08)] flex items-center justify-between gap-3"
                       >
-                        <div>
-                          <div className="flex items-center gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-mono font-bold text-[#F4F7F6]">{row.symbol}</span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#191F22] text-[#929B9D]">
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#191F22] text-[#929B9D] whitespace-nowrap shrink-0">
                               {row.shares} sh · {row.allocation}
                             </span>
                           </div>
-                          <p className="text-[11px] text-[#929B9D] mt-1 font-mono">
+                          <p className="text-[11px] text-[#929B9D] mt-1 font-mono whitespace-nowrap">
                             Avg {row.avgCost} · Val {row.marketVal}
                           </p>
                         </div>
                         <span
-                          className={`text-xs font-mono font-semibold ${
+                          className={`text-xs font-mono font-semibold whitespace-nowrap shrink-0 ${
                             row.up ? "text-[#20DDA0]" : "text-[#F06464]"
                           }`}
                         >

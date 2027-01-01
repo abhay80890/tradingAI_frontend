@@ -17,6 +17,7 @@ import {
   Check,
   LogIn,
   LogOut,
+  Menu,
 } from "lucide-react";
 import {
   AUTH_CHANGED_EVENT,
@@ -44,6 +45,7 @@ const NAV_ITEMS: NavItem[] = [
 export default function SpatialDock() {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [autoStream, setAutoStream] = useState(true);
   const [defaultTicker, setDefaultTicker] = useState("MSFT");
@@ -269,69 +271,106 @@ export default function SpatialDock() {
         </div>
       </aside>
 
-      {/* ─── Tablet / Mobile Compact Navigation Bar ─────────────────────── */}
-      <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl spatial-glass"
-      >
-        <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="h-8 w-8 rounded-lg bg-[#20DDA0]/15 border border-[#20DDA0]/35 flex items-center justify-center">
-            <Zap className="h-4 w-4 text-[#20DDA0]" />
-          </div>
-          <span className="text-sm font-semibold text-[#F4F7F6] hidden sm:inline">
-            Fin<span className="text-[#20DDA0]">Pilot</span>
-          </span>
-        </Link>
+      {/* ─── Tablet / Mobile Compact Navigation Bar + Drawer ───────────── */}
+      <div className="lg:hidden space-y-2">
+        <nav
+          aria-label="Mobile navigation"
+          className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl spatial-glass"
+        >
+          <Link href="/" className="flex items-center gap-2 shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-[#20DDA0]/15 border border-[#20DDA0]/35 flex items-center justify-center">
+              <Zap className="h-4 w-4 text-[#20DDA0]" />
+            </div>
+            <span className="text-sm font-semibold text-[#F4F7F6]">
+              Fin<span className="text-[#20DDA0]">Pilot</span>
+            </span>
+          </Link>
 
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
-          {NAV_ITEMS.map((item) => {
-            const active = isNavActive(item);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
-                  active
-                    ? "bg-[#191F22] text-[#F4F7F6] border border-[#20DDA0]/30"
-                    : "text-[#929B9D] hover:text-[#F4F7F6]"
-                }`}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Link
+              href="/research"
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium ${
+                pathname === "/research"
+                  ? "bg-[#191F22] text-[#20DDA0] border border-[#20DDA0]/30"
+                  : "text-[#929B9D] hover:text-[#F4F7F6]"
+              }`}
+            >
+              Research
+            </Link>
+            <Link
+              href="/trading"
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium ${
+                pathname === "/trading"
+                  ? "bg-[#191F22] text-[#20DDA0] border border-[#20DDA0]/30"
+                  : "text-[#929B9D] hover:text-[#F4F7F6]"
+              }`}
+            >
+              Trade
+            </Link>
+            {authUser ? (
+              <button
+                type="button"
+                onClick={() => clearStoredAuth()}
+                aria-label="Sign out"
+                className="px-2 py-1.5 rounded-lg text-[11px] font-mono font-bold text-[#20DDA0] bg-[#20DDA0]/12 border border-[#20DDA0]/30"
               >
-                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-[#20DDA0]" : ""}`} />
-                <span>{item.label}</span>
+                {authUser.name.slice(0, 2).toUpperCase()} · Out
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#071913] bg-[#20DDA0]"
+              >
+                Sign In
               </Link>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open Settings"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#929B9D] hover:text-[#F4F7F6] shrink-0"
-          >
-            <Settings className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Settings</span>
-          </button>
-          {authUser ? (
+            )}
             <button
               type="button"
-              onClick={() => clearStoredAuth()}
-              aria-label="Sign out"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#20DDA0] hover:text-[#F06464] shrink-0"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="p-2 rounded-lg bg-[#191F22] border border-[rgba(244,247,246,0.1)] text-[#F4F7F6]"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-          ) : (
-            <Link
-              href="/login"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#20DDA0] bg-[#20DDA0]/10 border border-[#20DDA0]/30 shrink-0"
+          </div>
+        </nav>
+
+        {mobileMenuOpen && (
+          <div className="spatial-glass rounded-2xl p-3 grid grid-cols-2 gap-2">
+            {NAV_ITEMS.map((item) => {
+              const active = isNavActive(item);
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium border transition-colors ${
+                    active
+                      ? "bg-[#191F22] text-[#F4F7F6] border-[#20DDA0]/35"
+                      : "bg-[#0B0D0F]/60 text-[#929B9D] border-[rgba(244,247,246,0.08)] hover:text-[#F4F7F6]"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#20DDA0]" : ""}`} />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setSettingsOpen(true);
+              }}
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium bg-[#0B0D0F]/60 text-[#929B9D] border border-[rgba(244,247,246,0.08)] hover:text-[#F4F7F6]"
             >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>Sign In</span>
-            </Link>
-          )}
-        </div>
-      </nav>
+              <Settings className="h-4 w-4 shrink-0 text-[#35C9E8]" />
+              <span>Settings</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* ─── Terminal Settings Modal ────────────────────────────────────── */}
       {settingsOpen && (

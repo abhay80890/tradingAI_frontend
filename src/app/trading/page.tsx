@@ -259,12 +259,12 @@ export default function PaperTrading() {
         </div>
       </div>
 
-      {/* Main Split: Order Ticket (4 cols) + Chart & Tables (8 cols) */}
-      <div className="grid gap-5 lg:grid-cols-12 items-start">
+      {/* Row 1: Order Ticket (5 cols) + Portfolio Trajectory (7 cols) */}
+      <div className="grid gap-5 lg:grid-cols-12 items-stretch">
         {/* Order Ticket */}
         <form
           onSubmit={handleSubmitOrder}
-          className="lg:col-span-4 spatial-glass rounded-2xl p-5 space-y-4 lg:sticky lg:top-5"
+          className="lg:col-span-5 min-w-0 spatial-glass rounded-2xl p-5 space-y-4 flex flex-col justify-between"
         >
           <div className="pb-3 border-b border-[rgba(244,247,246,0.08)] flex items-start justify-between gap-2">
             <div>
@@ -383,116 +383,127 @@ export default function PaperTrading() {
           )}
         </form>
 
-        {/* Right Column: Recharts + Holdings + History */}
-        <div className="lg:col-span-8 space-y-5">
-          <PortfolioAreaChart />
+        {/* Row 1 Right: Recharts Portfolio Trajectory */}
+        <div className="lg:col-span-7 min-w-0">
+          <PortfolioAreaChart liveEquity={totalEquity > 0 ? totalEquity : undefined} />
+        </div>
+      </div>
 
-          {/* Current Holdings */}
-          <div id="holdings" className="spatial-glass rounded-2xl p-5 overflow-x-auto scroll-mt-6">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold text-[#F4F7F6]">Current Holdings</h3>
-                <p className="text-xs text-[#929B9D]">
-                  Live mark-to-market positions. Click any row to populate Order Ticket.
-                </p>
-              </div>
-              {isLoadingState && (
-                <Loader2 className="h-4 w-4 animate-spin text-[#20DDA0]" />
-              )}
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
-                  <TableHead className="text-[#929B9D]">Symbol</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Shares</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Avg Price</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Current</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Total Value</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Total P&amp;L</TableHead>
+      {/* Row 2: Full-Width Current Holdings */}
+      <div id="holdings" className="min-w-0 spatial-glass rounded-2xl p-5 scroll-mt-6">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-[#F4F7F6]">Current Holdings</h3>
+            <p className="text-xs text-[#929B9D]">
+              Live mark-to-market positions. Click any row to populate Order Ticket.
+            </p>
+          </div>
+          {isLoadingState && (
+            <Loader2 className="h-4 w-4 animate-spin text-[#20DDA0] shrink-0" />
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
+                <TableHead className="px-2 sm:px-4 text-[#929B9D]">Symbol</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D]">Qty</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D] hidden md:table-cell">Avg Price</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D] hidden sm:table-cell">Current</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D]">Value</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D]">P&amp;L</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {holdings.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center text-xs text-[#929B9D] py-6">
+                    {isLoadingState ? "Loading positions..." : "No open positions."}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {holdings.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-xs text-[#929B9D] py-6">
-                      {isLoadingState ? "Loading positions..." : "No open positions."}
+              ) : (
+                holdings.map((pos) => (
+                  <TableRow
+                    key={pos.symbol}
+                    onClick={() => setSymbol(pos.symbol)}
+                    className="cursor-pointer border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70"
+                  >
+                    <TableCell className="px-2 sm:px-4 font-mono font-bold text-[#F4F7F6]">{pos.symbol}</TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono text-[#F4F7F6]/85">{pos.shares}</TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono text-[#929B9D] hidden md:table-cell">${pos.avgPrice.toFixed(2)}</TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono text-[#F4F7F6]/85 hidden sm:table-cell">${pos.currentPrice.toFixed(2)}</TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono font-semibold text-[#F4F7F6]">
+                      <div>${pos.totalValue.toLocaleString("en-US", { minimumFractionDigits: 2 })}</div>
+                      <div className="text-[10px] font-normal text-[#929B9D] sm:hidden">@ ${pos.currentPrice.toFixed(2)}</div>
+                    </TableCell>
+                    <TableCell
+                      className={`px-2 sm:px-4 text-right font-mono font-semibold whitespace-nowrap ${
+                        (pos.isPositive ?? pos.pnl.startsWith("+")) ? "text-[#20DDA0]" : "text-[#F06464]"
+                      }`}
+                    >
+                      <div>{pos.pnl}</div>
+                      <div className="text-[10px] opacity-75">({pos.pnlPct})</div>
                     </TableCell>
                   </TableRow>
-                ) : (
-                  holdings.map((pos) => (
-                    <TableRow
-                      key={pos.symbol}
-                      onClick={() => setSymbol(pos.symbol)}
-                      className="cursor-pointer border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70"
-                    >
-                      <TableCell className="font-mono font-bold text-[#F4F7F6]">{pos.symbol}</TableCell>
-                      <TableCell className="text-right font-mono text-[#F4F7F6]/85">{pos.shares}</TableCell>
-                      <TableCell className="text-right font-mono text-[#929B9D]">${pos.avgPrice.toFixed(2)}</TableCell>
-                      <TableCell className="text-right font-mono text-[#F4F7F6]/85">${pos.currentPrice.toFixed(2)}</TableCell>
-                      <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${pos.totalValue.toLocaleString("en-US", { minimumFractionDigits: 2 })}</TableCell>
-                      <TableCell
-                        className={`text-right font-mono font-semibold ${
-                          (pos.isPositive ?? pos.pnl.startsWith("+")) ? "text-[#20DDA0]" : "text-[#F06464]"
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      {/* Row 3: Full-Width Transaction History */}
+      <div className="min-w-0 spatial-glass rounded-2xl p-5">
+        <div className="mb-3">
+          <h3 className="text-base font-semibold text-[#F4F7F6]">Transaction History</h3>
+          <p className="text-xs text-[#929B9D]">Persisted simulated execution ledger.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
+                <TableHead className="px-2 sm:px-4 text-[#929B9D] hidden sm:table-cell">Date</TableHead>
+                <TableHead className="px-2 sm:px-4 text-[#929B9D]">Side</TableHead>
+                <TableHead className="px-2 sm:px-4 text-[#929B9D]">Symbol</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D]">Qty</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D] hidden sm:table-cell">Price</TableHead>
+                <TableHead className="px-2 sm:px-4 text-right text-[#929B9D]">Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {transactions.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center text-xs text-[#929B9D] py-6">
+                    {isLoadingState ? "Loading order ledger..." : "No executed transactions yet."}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                transactions.map((txn) => (
+                  <TableRow key={txn.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
+                    <TableCell className="px-2 sm:px-4 text-xs font-mono text-[#929B9D] hidden sm:table-cell">{txn.date}</TableCell>
+                    <TableCell className="px-2 sm:px-4">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                          txn.type === "BUY"
+                            ? "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/30"
+                            : "bg-[#F06464]/15 text-[#F06464] border border-[#F06464]/30"
                         }`}
                       >
-                        {pos.pnl} <span className="text-[11px] opacity-75">({pos.pnlPct})</span>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Transaction History */}
-          <div className="spatial-glass rounded-2xl p-5 overflow-x-auto">
-            <div className="mb-3">
-              <h3 className="text-base font-semibold text-[#F4F7F6]">Transaction History</h3>
-              <p className="text-xs text-[#929B9D]">Persisted simulated execution ledger.</p>
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow className="border-[rgba(244,247,246,0.08)] hover:bg-transparent">
-                  <TableHead className="text-[#929B9D]">Date</TableHead>
-                  <TableHead className="text-[#929B9D]">Action</TableHead>
-                  <TableHead className="text-[#929B9D]">Symbol</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Shares</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Price</TableHead>
-                  <TableHead className="text-right text-[#929B9D]">Total</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {transactions.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-xs text-[#929B9D] py-6">
-                      {isLoadingState ? "Loading order ledger..." : "No executed transactions yet."}
+                        {txn.type}
+                      </span>
                     </TableCell>
+                    <TableCell className="px-2 sm:px-4 font-mono font-semibold text-[#F4F7F6]">
+                      <div>{txn.symbol}</div>
+                      <div className="text-[10px] text-[#929B9D] font-normal sm:hidden">{txn.date.slice(5)}</div>
+                    </TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono text-[#F4F7F6]/85">{txn.shares}</TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono text-[#929B9D] hidden sm:table-cell">${txn.price.toFixed(2)}</TableCell>
+                    <TableCell className="px-2 sm:px-4 text-right font-mono font-semibold text-[#F4F7F6] whitespace-nowrap">${txn.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}</TableCell>
                   </TableRow>
-                ) : (
-                  transactions.map((txn) => (
-                    <TableRow key={txn.id} className="border-[rgba(244,247,246,0.06)] hover:bg-[#191F22]/70">
-                      <TableCell className="text-xs font-mono text-[#929B9D]">{txn.date}</TableCell>
-                      <TableCell>
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                            txn.type === "BUY"
-                              ? "bg-[#20DDA0]/15 text-[#20DDA0] border border-[#20DDA0]/30"
-                              : "bg-[#F06464]/15 text-[#F06464] border border-[#F06464]/30"
-                          }`}
-                        >
-                          {txn.type}
-                        </span>
-                      </TableCell>
-                      <TableCell className="font-mono font-semibold text-[#F4F7F6]">{txn.symbol}</TableCell>
-                      <TableCell className="text-right font-mono text-[#F4F7F6]/85">{txn.shares}</TableCell>
-                      <TableCell className="text-right font-mono text-[#929B9D]">${txn.price.toFixed(2)}</TableCell>
-                      <TableCell className="text-right font-mono font-semibold text-[#F4F7F6]">${txn.total.toLocaleString("en-US", { minimumFractionDigits: 2 })}</TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </div>
       </div>
     </div>

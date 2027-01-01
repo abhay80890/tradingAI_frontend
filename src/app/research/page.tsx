@@ -340,9 +340,9 @@ export default function ResearchWorkspace() {
           </div>
         </div>
 
-        {/* 2. Stock Overview & Market Metrics Bar */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="spatial-glass rounded-2xl p-4 col-span-2 md:col-span-1 flex flex-col justify-between">
+        {/* 2. Stock Overview & Market Metrics Bar (2x2 on mobile, 4x1 on desktop) */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
+          <div className="spatial-glass rounded-2xl p-4 flex flex-col justify-between min-w-0">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] uppercase tracking-wider text-[#929B9D]">Security</span>

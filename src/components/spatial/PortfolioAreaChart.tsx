@@ -81,7 +81,11 @@ function GlassTooltip({
   );
 }
 
-export default function PortfolioAreaChart() {
+export default function PortfolioAreaChart({
+  liveEquity,
+}: {
+  liveEquity?: number;
+}) {
   const [range, setRange] = useState<Timeframe>("1M");
   const [mounted, setMounted] = useState(false);
 
@@ -89,7 +93,14 @@ export default function PortfolioAreaChart() {
     setMounted(true);
   }, []);
 
-  const data = SERIES_BY_RANGE[range];
+  const baseSeries = SERIES_BY_RANGE[range];
+  const latestPortfolio =
+    typeof liveEquity === "number" && liveEquity > 0
+      ? Math.round(liveEquity * 100) / 100
+      : baseSeries[baseSeries.length - 1].portfolio;
+  const data = baseSeries.map((pt, idx) =>
+    idx === baseSeries.length - 1 ? { ...pt, portfolio: latestPortfolio } : pt
+  );
   const startVal = data[0].portfolio;
   const endVal = data[data.length - 1].portfolio;
   const pctGain = (((endVal - startVal) / startVal) * 100).toFixed(2);
